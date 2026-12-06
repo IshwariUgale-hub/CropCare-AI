@@ -21,7 +21,7 @@ with open(CLASS_NAMES_PATH, "r") as file:
     class_names = json.load(file)
 
 
-def predict_disease(image_path):
+def predict_disease(image_path, confidence_threshold=70):
 
     image = Image.open(image_path).convert("RGB")
 
@@ -51,5 +51,7 @@ def predict_disease(image_path):
         "crop_name": crop_name,
         "disease": disease_name,
         "confidence": round(confidence, 2),
-        "status": status
+        "status": status,
+        "confidence_threshold": int(confidence_threshold),
+        "meets_confidence_threshold": confidence >= int(confidence_threshold)
     }
