@@ -69,7 +69,7 @@ function formatDay(dateString) {
 }
 
 
-function Weather() {
+function Weather({ onWeatherUpdate }) {
 
   const [weather, setWeather] = useState(null)
   const [city, setCity] = useState('Amravati')
@@ -98,6 +98,7 @@ function Weather() {
       }
 
       setWeather(data)
+      onWeatherUpdate?.(data)
       setCity(data.location.city)
       setSearchCity(data.location.city)
 
