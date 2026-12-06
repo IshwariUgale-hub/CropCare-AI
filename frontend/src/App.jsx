@@ -30,6 +30,7 @@ import Weather from './pages/Weather'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import Landing from './components/Landing'
+import { formatDateByPreference, translate } from './utils/preferences'
 
 const API_BASE = 'http://127.0.0.1:8000'
 
@@ -68,6 +69,9 @@ function App() {
 
   // Global theme
   const [appTheme, setAppTheme] = useState('Light')
+  const [appPreferences, setAppPreferences] = useState({ theme: 'Light', language: 'English', dateFormat: 'DD/MM/YYYY', emailNotifications: true, diseaseAlerts: true, weatherAlerts: true, weeklyReports: false, appUpdates: true, confidence: 70 })
+  const [notifications, setNotifications] = useState([])
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [themeLoading, setThemeLoading] = useState(true)
 
   // Dashboard data
@@ -103,6 +107,9 @@ function App() {
     setActivePage('Dashboard')
     setShowDashboard(false)
     setAppTheme('Light')
+    setAppPreferences({ theme: 'Light', language: 'English', dateFormat: 'DD/MM/YYYY', emailNotifications: true, diseaseAlerts: true, weatherAlerts: true, weeklyReports: false, appUpdates: true, confidence: 70 })
+    setNotifications([])
+    localStorage.removeItem('cropcare_preferences')
     setThemeLoading(false)
     setMenuOpen(false)
   }
@@ -137,6 +144,8 @@ function App() {
           : 'Light'
 
         setAppTheme(savedTheme)
+        setAppPreferences(prev => ({ ...prev, ...data, theme: savedTheme }))
+        localStorage.setItem('cropcare_preferences', JSON.stringify({ ...data, theme: savedTheme }))
       } catch (error) {
         console.error('Theme loading error:', error)
         setAppTheme('Light')
@@ -173,6 +182,106 @@ function App() {
       mediaQuery.removeEventListener('change', applyTheme)
     }
   }, [appTheme])
+
+  // Load the signed-in user's notification inbox
+  useEffect(() => {
+    const loadNotifications = async () => {
+      const token = localStorage.getItem('access_token')
+      if (!token || !showDashboard) return
+      try {
+        const response = await fetch(`${API_BASE}/notifications/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (response.ok) setNotifications(await response.json())
+      } catch (error) {
+        console.error('Notification loading error:', error)
+      }
+    }
+    loadNotifications()
+  }, [showDashboard])
+
+  const handlePreferencesChange = (preferences) => {
+    setAppPreferences(prev => ({ ...prev, ...preferences }))
+    const cached = { ...appPreferences, ...preferences }
+    localStorage.setItem('cropcare_preferences', JSON.stringify(cached))
+    if (preferences.theme) setAppTheme(preferences.theme)
+  }
+
+  const handleDetectionComplete = async (result) => {
+    if (!appPreferences.diseaseAlerts || result.status === 'Healthy') return
+    const token = localStorage.getItem('access_token')
+    if (!token) return
+    try {
+      const response = await fetch(`${API_BASE}/notifications/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          title: 'Crop disease detected',
+          message: `${result.crop_name}: ${result.disease} (${result.confidence}% confidence).`,
+          type: 'disease',
+        }),
+      })
+      if (response.ok) {
+        const notification = await response.json()
+        setNotifications(prev => [notification, ...prev].slice(0, 30))
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(notification.title, { body: notification.message })
+        }
+      }
+    } catch (error) {
+      console.error('Unable to create disease notification:', error)
+    }
+  }
+
+  const handleWeatherUpdate = async (weatherData) => {
+    if (!appPreferences.weatherAlerts || !weatherData?.current) return
+    const currentCode = Number(weatherData.current.weather_code)
+    const highRainForecast = (weatherData.forecast || []).some(day => Number(day.rain_probability || 0) >= 80)
+    const severeWeather = currentCode >= 65 || currentCode >= 95 || highRainForecast
+    if (!severeWeather) return
+
+    const city = weatherData.location?.city || 'your selected location'
+    const dedupeKey = `cropcare_weather_alert_${city}_${weatherData.current.time || ''}`
+    if (localStorage.getItem(dedupeKey)) return
+    localStorage.setItem(dedupeKey, 'sent')
+
+    const token = localStorage.getItem('access_token')
+    if (!token) return
+    const message = `${city}: ${weatherData.current.description}. Check the forecast before farm activities.`
+    try {
+      const response = await fetch(`${API_BASE}/notifications/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ title: 'Weather alert', message, type: 'weather' }),
+      })
+      if (response.ok) {
+        const notification = await response.json()
+        setNotifications(prev => [notification, ...prev].slice(0, 30))
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(notification.title, { body: notification.message })
+        }
+      }
+    } catch (error) { console.error('Unable to create weather notification:', error) }
+  }
+
+  const requestBrowserNotifications = async () => {
+    if (!('Notification' in window)) return
+    const permission = await Notification.requestPermission()
+    if (permission === 'granted') {
+      new Notification('CropCare AI notifications enabled', { body: 'You will receive browser alerts for supported in-app events.' })
+    }
+  }
+
+  const markNotificationRead = async (notification) => {
+    const token = localStorage.getItem('access_token')
+    if (!token) return
+    try {
+      const response = await fetch(`${API_BASE}/notifications/${notification.id}/read`, {
+        method: 'PATCH', headers: { Authorization: `Bearer ${token}` },
+      })
+      if (response.ok) setNotifications(prev => prev.map(item => item.id === notification.id ? { ...item, is_read: true } : item))
+    } catch (error) { console.error(error) }
+  }
 
   // Dashboard data
   useEffect(() => {
@@ -214,13 +323,7 @@ function App() {
         const latestRecords = sortedHistory.slice(0, 5).map((record) => ({
           crop: record.crop_name,
           disease: record.disease_name,
-          date: record.created_at
-            ? new Date(record.created_at).toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              })
-            : 'N/A',
+          date: formatDateByPreference(record.created_at, appPreferences.dateFormat),
           status: record.status,
           image: getDetectionImageUrl(record.image_path),
         }))
@@ -261,7 +364,7 @@ function App() {
     }
 
     fetchDashboardData()
-  }, [showDashboard])
+  }, [showDashboard, appPreferences.dateFormat])
 
   // Landing page
   if (!showDashboard) {
@@ -313,7 +416,7 @@ function App() {
 
         <div className="px-4 py-7">
           <p className="mb-4 px-3 text-xs font-bold uppercase tracking-wider text-gray-400">
-            Main Menu
+            {translate(appPreferences.language, 'Main Menu')}
           </p>
 
           <nav className="space-y-2">
@@ -335,7 +438,7 @@ function App() {
                   }`}
                 >
                   <Icon size={19} />
-                  {item.name}
+                  {translate(appPreferences.language, item.name)}
 
                   {active && (
                     <ChevronRight size={16} className="ml-auto" />
@@ -348,7 +451,7 @@ function App() {
 
         <div className="mt-auto px-4 pb-6">
           <p className="mb-4 px-3 text-xs font-bold uppercase tracking-wider text-gray-400">
-            Preferences
+            {translate(appPreferences.language, 'Preferences')}
           </p>
 
           <button
@@ -409,7 +512,7 @@ function App() {
             </button>
 
             <div>
-              <h2 className="text-lg font-bold">{activePage}</h2>
+              <h2 className="text-lg font-bold">{translate(appPreferences.language, activePage)}</h2>
             </div>
           </div>
 
@@ -417,18 +520,39 @@ function App() {
             <div className="hidden items-center gap-2 rounded-xl bg-gray-50 px-4 py-2.5 md:flex">
               <Search size={17} className="text-gray-400" />
               <input
-                placeholder="Search anything..."
+                placeholder={translate(appPreferences.language, "Search anything...")}
                 className="w-36 bg-transparent text-sm outline-none placeholder:text-gray-400"
               />
             </div>
 
-            <button
-              className="relative rounded-xl p-2.5 text-gray-500 hover:bg-green-50"
-              aria-label="Notifications"
-            >
-              <Bell size={21} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
-            </button>
+            <div className="relative">
+              <button
+                onClick={() => setNotificationsOpen(open => !open)}
+                className="relative rounded-xl p-2.5 text-gray-500 hover:bg-green-50"
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+              >
+                <Bell size={21} />
+                {notifications.some(item => !item.is_read) && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />}
+              </button>
+              {notificationsOpen && (
+                <div className="absolute right-0 z-50 mt-3 w-[min(90vw,380px)] rounded-2xl border border-gray-100 bg-white p-4 shadow-xl">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="font-bold text-gray-800">{translate(appPreferences.language, "Notifications")}</h3>
+                    <button onClick={requestBrowserNotifications} className="text-xs font-semibold text-green-700">{translate(appPreferences.language, "Enable browser alerts")}</button>
+                  </div>
+                  <div className="max-h-80 space-y-2 overflow-y-auto">
+                    {notifications.length === 0 ? <p className="py-6 text-center text-sm text-gray-400">{translate(appPreferences.language, "No notifications yet.")}</p> : notifications.map(item => (
+                      <button key={item.id} onClick={() => markNotificationRead(item)} className={`w-full rounded-xl p-3 text-left ${item.is_read ? 'bg-gray-50' : 'bg-green-50'}`}>
+                        <p className="text-sm font-semibold text-gray-800">{item.title}</p>
+                        <p className="mt-1 text-xs text-gray-600">{item.message}</p>
+                        <p className="mt-1 text-[10px] text-gray-400">{item.created_at ? new Date(item.created_at).toLocaleString() : ''}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center gap-3 border-l border-gray-100 pl-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 font-bold text-green-800">
@@ -451,7 +575,7 @@ function App() {
         {/* Page content */}
         {activePage === 'Disease Detection' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
-            <DiseaseDetection />
+            <DiseaseDetection onDetectionComplete={handleDetectionComplete} />
           </div>
         ) : activePage === 'Detection History' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
@@ -463,7 +587,7 @@ function App() {
           </div>
         ) : activePage === 'Weather' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
-            <Weather />
+            <Weather onWeatherUpdate={handleWeatherUpdate} />
           </div>
         ) : activePage === 'Profile' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
@@ -471,7 +595,7 @@ function App() {
           </div>
         ) : activePage === 'Settings' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
-            <Settings onThemeChange={setAppTheme} />
+            <Settings onThemeChange={setAppTheme} onPreferencesChange={handlePreferencesChange} />
           </div>
         ) : (
           /* Dashboard */
@@ -481,7 +605,7 @@ function App() {
               <div>
                 <p className="mb-2 flex items-center gap-2 text-sm font-medium text-green-700">
                   <Sun size={17} />
-                  Your smart farming companion
+                  {translate(appPreferences.language, "Your smart farming companion")}
                 </p>
 
                 <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
@@ -489,7 +613,7 @@ function App() {
                 </h1>
 
                 <p className="mt-2 text-sm text-gray-500">
-                  Monitor your crops and keep your farm healthy.
+                  {translate(appPreferences.language, "Monitor your crops and keep your farm healthy.")}
                 </p>
               </div>
 
@@ -498,7 +622,7 @@ function App() {
                 className="flex items-center justify-center gap-2 rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-green-900/10 transition hover:bg-green-800"
               >
                 <Plus size={19} />
-                New Disease Detection
+                {translate(appPreferences.language, "New Disease Detection")}
               </button>
             </section>
 
@@ -511,28 +635,28 @@ function App() {
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[
                 {
-                  title: 'Total Scans',
+                  title: translate(appPreferences.language, 'Total Scans'),
                   value: dashboardStats.total_detections,
                   change: 'All time detections',
                   icon: ScanSearch,
                   color: 'bg-blue-50 text-blue-600',
                 },
                 {
-                  title: 'Healthy Crops',
+                  title: translate(appPreferences.language, 'Healthy Crops'),
                   value: dashboardStats.healthy_detections,
                   change: 'Healthy predictions',
                   icon: Leaf,
                   color: 'bg-green-50 text-green-700',
                 },
                 {
-                  title: 'Diseases Detected',
+                  title: translate(appPreferences.language, 'Diseases Detected'),
                   value: dashboardStats.diseased_detections,
                   change: 'Needs attention',
                   icon: AlertCircle,
                   color: 'bg-orange-50 text-orange-600',
                 },
                 {
-                  title: 'Average Confidence',
+                  title: translate(appPreferences.language, 'Average Confidence'),
                   value: `${dashboardStats.average_confidence}%`,
                   change: 'Across all detections',
                   icon: Activity,
@@ -575,7 +699,7 @@ function App() {
               <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm xl:col-span-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-bold">Detection Activity</h3>
+                    <h3 className="font-bold">{translate(appPreferences.language, "Detection Activity")}</h3>
                     <p className="mt-1 text-xs text-gray-400">
                       Your actual scans over the last seven days
                     </p>
