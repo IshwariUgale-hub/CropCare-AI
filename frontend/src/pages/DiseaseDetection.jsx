@@ -16,7 +16,7 @@ import {
   Flame,
 } from 'lucide-react'
 
-function DiseaseDetection() {
+function DiseaseDetection({ onDetectionComplete }) {
   const API_URL = 'http://127.0.0.1:8000'
 
   const [image, setImage] = useState(null)
@@ -103,6 +103,7 @@ function DiseaseDetection() {
       }
 
       setResult(data)
+      onDetectionComplete?.(data)
 
       setHeatmapUrl(
         data.heatmap_url
@@ -320,7 +321,7 @@ function DiseaseDetection() {
                       AI Model Prediction
                     </p>
                     <h3 className="text-xl font-bold text-gray-800">
-                      {result.disease}
+                      {result.meets_confidence_threshold === false ? 'Uncertain prediction' : result.disease}
                     </h3>
                   </div>
 
@@ -332,6 +333,12 @@ function DiseaseDetection() {
                     {result.status}
                   </span>
                 </div>
+
+                {result.meets_confidence_threshold === false && (
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    Low-confidence result: {result.confidence}% is below your selected {result.confidence_threshold}% threshold. The predicted disease is hidden because it did not meet your confidence preference. Please upload a clearer image and verify the result with an agricultural expert.
+                  </div>
+                )}
 
                 <div className="mt-6 grid grid-cols-2 gap-4">
                   <div className="rounded-xl bg-gray-50 p-4">
