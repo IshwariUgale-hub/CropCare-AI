@@ -126,36 +126,6 @@ The application follows a step-by-step workflow, from image upload to disease pr
            MySQL Database
 ```
 
-### Step-by-Step Explanation
-
-**1. User Authentication**
-
-The farmer accesses the application through the landing page and logs in or creates an account.
-
-**2. Image Upload**
-
-The farmer navigates to the Disease Detection section and uploads a crop leaf image in a supported format.
-
-**3. Image Preprocessing**
-
-The uploaded image is processed and resized into the format required by the trained Machine Learning model.
-
-**4. Disease Prediction**
-
-The processed image is passed to the trained CNN model built using TensorFlow. The model analyzes the image and predicts the corresponding crop disease or healthy condition.
-
-**5. Grad-CAM Visualization**
-
-Grad-CAM is applied to generate a heatmap that highlights the image regions that contributed to the model's prediction.
-
-**6. Display Results**
-
-The application displays the predicted disease, confidence score, and visualization to help the farmer understand the result.
-
-**7. Store Detection History**
-
-The prediction details and related information are stored in the MySQL database so that farmers can access their previous detection records.
-
 ## 🏗️ System Architecture
 
 CropCare-AI follows a layered architecture in which the frontend, backend, Machine Learning model, and database work together.
@@ -322,30 +292,6 @@ MySQL will be used to maintain application data, including:
 - Confidence scores
 - Detection timestamps
 
-The database will allow users to retrieve and manage their previous crop detection records.
-
-## 🚧 Project Development Status
-
-CropCare-AI is currently under development.
-
-| Module | Status |
-|---|---|
-| Frontend UI | In Progress |
-| Landing Page | Completed |
-| Dashboard | Completed |
-| Disease Detection UI | Completed |
-| Detection History UI | Completed |
-| Crop Statistics UI | Completed |
-| Weather UI | Completed |
-| Profile & Settings | Completed |
-| ML Model Training | In Progress |
-| Grad-CAM Integration | Planned |
-| Backend Development | Planned |
-| MySQL Integration | Planned |
-| Frontend-Backend Integration | Planned |
-| Authentication Integration | Planned |
-
-*Completed UI modules currently use demo/static data where backend integration is pending.*
 
 ## 🔮 Future Enhancements
 
