@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from 'react'
+import { translate } from '../utils/preferences'
 import {
   Settings as SettingsIcon,
   Bell,
@@ -20,6 +21,7 @@ const defaultPreferences = {
   theme: 'Light',
   language: 'English',
   dateFormat: 'DD/MM/YYYY',
+  emailNotifications: true,
   diseaseAlerts: true,
   weatherAlerts: true,
   weeklyReports: false,
@@ -27,7 +29,9 @@ const defaultPreferences = {
   confidence: 70,
 }
 
-function Settings({ onThemeChange }) {
+function Settings({ onThemeChange, onPreferencesChange }) {
+  const language = JSON.parse(localStorage.getItem('cropcare_preferences') || '{}').language || 'English'
+  const tr = (value) => translate(language, value)
   const [activeTab, setActiveTab] = useState('General')
   const [preferences, setPreferences] = useState(defaultPreferences)
 
@@ -68,6 +72,7 @@ function Settings({ onThemeChange }) {
 
         setPreferences(loadedPreferences)
         onThemeChange?.(loadedPreferences.theme)
+        onPreferencesChange?.(loadedPreferences)
       } catch (err) {
         console.error('Settings loading error:', err)
         setError(err.message || 'Something went wrong.')
@@ -85,9 +90,8 @@ function Settings({ onThemeChange }) {
       [key]: value,
     }))
 
-    if (key === 'theme') {
-      onThemeChange?.(value)
-    }
+    if (key === 'theme') onThemeChange?.(value)
+    onPreferencesChange?.({ ...preferences, [key]: value })
 
     setMessage('')
     setError('')
@@ -129,6 +133,7 @@ function Settings({ onThemeChange }) {
 
       setPreferences(savedPreferences)
       onThemeChange?.(savedPreferences.theme)
+      onPreferencesChange?.(savedPreferences)
 
       setMessage('Your settings have been saved successfully!')
     } catch (err) {
@@ -186,13 +191,13 @@ function Settings({ onThemeChange }) {
       {/* Heading */}
       <div>
         <p className="text-sm font-medium text-green-700">
-          Manage your application
+          {tr('Manage your application')}
         </p>
         <h1 className="mt-1 text-2xl font-bold text-[#193b2b] md:text-3xl">
-          Settings
+          {tr('Settings')}
         </h1>
         <p className="mt-2 text-sm text-gray-500">
-          Customize your CropCare AI experience and preferences.
+          {tr('Customize your CropCare AI experience and preferences.')}
         </p>
       </div>
 
@@ -201,7 +206,7 @@ function Settings({ onThemeChange }) {
         {/* Sidebar */}
         <div className="h-fit rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
           <p className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-gray-400">
-            Preferences
+            {tr('Preferences')}
           </p>
 
           {tabs.map(tab => {
@@ -219,7 +224,7 @@ function Settings({ onThemeChange }) {
                 }`}
               >
                 <Icon size={18} />
-                {tab.name}
+                {tr(tab.name)}
                 {active && <ChevronRight size={16} className="ml-auto" />}
               </button>
             )
@@ -328,6 +333,13 @@ function Settings({ onThemeChange }) {
 
               <div className="mt-5 divide-y divide-gray-100">
                 <Toggle
+                  label="Email Notifications"
+                  description="Allow account-related notification emails when email delivery is configured."
+                  value={preferences.emailNotifications}
+                  onChange={v => updatePreference('emailNotifications', v)}
+                />
+
+                <Toggle
                   label="Disease Detection Alerts"
                   description="Get notified when a crop disease is detected."
                   value={preferences.diseaseAlerts}
@@ -409,8 +421,8 @@ function Settings({ onThemeChange }) {
               </div>
 
               <p className="mt-5 text-xs leading-5 text-gray-400">
-                Your confidence preference is saved to your account. It will
-                affect prediction display after detection logic is connected.
+                This threshold is checked by the backend for every prediction.
+                Results below the selected confidence are flagged as low-confidence.
               </p>
             </div>
           )}
@@ -497,7 +509,7 @@ function Settings({ onThemeChange }) {
                 className="flex items-center gap-2 rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Save size={17} />
-                {saving ? 'Saving...' : 'Save Changes'}
+                {saving ? 'Saving...' : tr('Save Changes')}
               </button>
             </div>
           )}
