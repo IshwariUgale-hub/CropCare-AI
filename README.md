@@ -1,7 +1,7 @@
 # 🌱 CropCare-AI
-<p align="center">
+
 ### AI-Powered Crop Disease Detection & Smart Farming System
-</p>
+
 <p align="center">
   <strong>Smart Farming • Early Disease Detection • Healthier Crops</strong>
 </p>
