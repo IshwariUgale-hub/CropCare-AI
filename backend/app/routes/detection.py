@@ -9,6 +9,8 @@ from PIL import Image, UnidentifiedImageError
 from app.database import get_db
 from app.models.user import User
 from app.models.detection import DetectionHistory
+from app.models.settings import UserSettings
+from app.services.email_service import send_email_notification
 from app.utils.dependencies import get_current_user
 from app.services.prediction_service import predict_disease
 
@@ -62,7 +64,12 @@ def detect_disease(
         with Image.open(BytesIO(image_bytes)) as image:
             image.convert("RGB").save(image_path, format="JPEG")
 
-        result = predict_disease(image_path)
+        user_settings = db.query(UserSettings).filter(
+            UserSettings.user_id == current_user.id
+        ).first()
+        confidence_threshold = user_settings.confidence if user_settings else 70
+
+        result = predict_disease(image_path, confidence_threshold=confidence_threshold)
         heatmap_path = generate_gradcam(image_path)
 
         history = DetectionHistory(
@@ -78,6 +85,25 @@ def detect_disease(
         db.add(history)
         db.commit()
         db.refresh(history)
+
+        if (
+            result["status"] != "Healthy"
+            and user_settings
+            and user_settings.disease_alerts
+            and user_settings.email_notifications
+        ):
+            send_email_notification(
+                current_user.email,
+                "CropCare AI: Disease detection alert",
+                (
+                    f"A possible crop disease was detected.\n\n"
+                    f"Crop: {result['crop_name']}\n"
+                    f"Prediction: {result['disease']}\n"
+                    f"Confidence: {result['confidence']}%\n"
+                    f"Your configured confidence threshold: {confidence_threshold}%\n\n"
+                    "Please verify the result before taking action."
+                ),
+            )
 
         return {
     "message": "Disease detection completed successfully",
