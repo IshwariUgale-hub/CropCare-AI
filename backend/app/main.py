@@ -5,6 +5,7 @@ from app.database import engine, Base
 from app.models.user import User
 from app.models.settings import UserSettings
 from app.models.detection import DetectionHistory
+from app.models.notification import Notification
 from app.routes.auth import router as auth_router
 from app.routes.profile import router as profile_router
 from app.routes.settings import router as settings_router
@@ -12,6 +13,7 @@ from app.routes.detection import router as detection_router
 from app.routes.history import router as history_router
 from app.routes.statistics import router as statistics_router
 from app.routes.weather import router as weather_router
+from app.routes.notifications import router as notifications_router
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -62,6 +64,7 @@ app.include_router(detection_router)
 app.include_router(history_router)
 app.include_router(statistics_router)
 app.include_router(weather_router)
+app.include_router(notifications_router)
 
 
 # Create database tables
