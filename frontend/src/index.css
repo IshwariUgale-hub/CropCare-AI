@@ -27,3 +27,117 @@ button:focus-visible {
   outline: 2px solid #39965e;
   outline-offset: 3px;
 }
+
+/* ==============================
+   GLOBAL DARK THEME
+============================== */
+
+html.dark {
+  color-scheme: dark;
+  background: #111827;
+}
+
+html.dark body {
+  background: #111827;
+  color: #e5e7eb;
+}
+
+/* Main backgrounds */
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: #1f2937 !important;
+}
+
+html.dark .bg-gray-50 {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-gray-100 {
+  background-color: #374151 !important;
+}
+
+/* Main application colors */
+html.dark #root > div {
+  background-color: #111827;
+  color: #e5e7eb;
+}
+
+html.dark [class~="bg-[#f6f8f5]"] {
+  background-color: #111827 !important;
+}
+
+html.dark [class~="text-[#193b2b]"] {
+  color: #e5e7eb !important;
+}
+
+/* Text */
+html.dark .text-gray-800,
+html.dark .text-gray-700 {
+  color: #f3f4f6 !important;
+}
+
+html.dark .text-gray-600,
+html.dark .text-gray-500 {
+  color: #d1d5db !important;
+}
+
+html.dark .text-gray-400 {
+  color: #9ca3af !important;
+}
+
+/* Borders */
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-gray-50 {
+  border-color: #374151 !important;
+}
+
+/* Inputs */
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #374151;
+  color: #f9fafb;
+  border-color: #4b5563;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #9ca3af;
+}
+
+/* Green preference backgrounds */
+html.dark .bg-green-50 {
+  background-color: #263d32 !important;
+}
+
+html.dark .text-green-900 {
+  color: #dcfce7 !important;
+}
+
+html.dark .text-green-800,
+html.dark .text-green-700 {
+  color: #86efac !important;
+}
+
+/* Hover effects */
+html.dark .hover\:bg-gray-50:hover {
+  background-color: #374151 !important;
+}
+
+html.dark .hover\:bg-gray-50\/70:hover {
+  background-color: #374151 !important;
+}
+
+html.dark .hover\:bg-green-50:hover {
+  background-color: #263d32 !important;
+}
+
+/* Keep green buttons readable */
+html.dark .bg-green-700 {
+  background-color: #15803d;
+}
+
+html.dark .text-white {
+  color: #ffffff;
+}

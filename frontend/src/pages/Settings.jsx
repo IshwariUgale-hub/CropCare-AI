@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Settings as SettingsIcon,
   Bell,
@@ -14,25 +14,128 @@ import {
   ChevronRight,
 } from 'lucide-react'
 
-function Settings() {
-  const [activeTab, setActiveTab] = useState('General')
+const API_BASE = 'http://127.0.0.1:8000'
 
-  const [preferences, setPreferences] = useState({
-    theme: 'Light',
-    language: 'English',
-    dateFormat: 'DD/MM/YYYY',
-    diseaseAlerts: true,
-    weatherAlerts: true,
-    weeklyReports: false,
-    appUpdates: true,
-    confidence: 70,
-  })
+const defaultPreferences = {
+  theme: 'Light',
+  language: 'English',
+  dateFormat: 'DD/MM/YYYY',
+  diseaseAlerts: true,
+  weatherAlerts: true,
+  weeklyReports: false,
+  appUpdates: true,
+  confidence: 70,
+}
+
+function Settings({ onThemeChange }) {
+  const [activeTab, setActiveTab] = useState('General')
+  const [preferences, setPreferences] = useState(defaultPreferences)
+
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  // Fetch saved preferences
+  useEffect(() => {
+    const fetchSettings = async () => {
+      const token = localStorage.getItem('access_token')
+
+      if (!token) {
+        setError('Please login to access your settings.')
+        setLoading(false)
+        return
+      }
+
+      try {
+        const response = await fetch(`${API_BASE}/settings/`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+
+        if (!response.ok) {
+          throw new Error('Unable to load settings.')
+        }
+
+        const data = await response.json()
+
+        const loadedPreferences = {
+          ...defaultPreferences,
+          ...data,
+          confidence: Number(data.confidence ?? 70),
+        }
+
+        setPreferences(loadedPreferences)
+        onThemeChange?.(loadedPreferences.theme)
+      } catch (err) {
+        console.error('Settings loading error:', err)
+        setError(err.message || 'Something went wrong.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchSettings()
+  }, [onThemeChange])
 
   const updatePreference = (key, value) => {
     setPreferences(prev => ({
       ...prev,
       [key]: value,
     }))
+
+    if (key === 'theme') {
+      onThemeChange?.(value)
+    }
+
+    setMessage('')
+    setError('')
+  }
+
+  // Save preferences to backend
+  const saveSettings = async () => {
+    const token = localStorage.getItem('access_token')
+
+    if (!token) {
+      setError('Please login again to save settings.')
+      return
+    }
+
+    setSaving(true)
+    setMessage('')
+    setError('')
+
+    try {
+      const response = await fetch(`${API_BASE}/settings/`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(preferences),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Failed to save settings.')
+      }
+
+      const savedPreferences = {
+        ...defaultPreferences,
+        ...(data.settings || preferences),
+      }
+
+      setPreferences(savedPreferences)
+      onThemeChange?.(savedPreferences.theme)
+
+      setMessage('Your settings have been saved successfully!')
+    } catch (err) {
+      setError(err.message || 'Unable to save settings.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const tabs = [
@@ -67,10 +170,20 @@ function Settings() {
     </div>
   )
 
+  if (loading) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center">
+        <p className="text-sm font-medium text-green-700">
+          Loading your settings...
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-[1500px] space-y-7">
 
-      {/* Page heading */}
+      {/* Heading */}
       <div>
         <p className="text-sm font-medium text-green-700">
           Manage your application
@@ -83,7 +196,6 @@ function Settings() {
         </p>
       </div>
 
-      {/* Settings layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
 
         {/* Sidebar */}
@@ -114,8 +226,20 @@ function Settings() {
           })}
         </div>
 
-        {/* Settings content */}
+        {/* Content */}
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7 lg:col-span-3">
+
+          {error && (
+            <div className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+
+          {message && (
+            <div className="mb-5 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
+              {message}
+            </div>
+          )}
 
           {/* GENERAL */}
           {activeTab === 'General' && (
@@ -209,18 +333,21 @@ function Settings() {
                   value={preferences.diseaseAlerts}
                   onChange={v => updatePreference('diseaseAlerts', v)}
                 />
+
                 <Toggle
                   label="Weather Alerts"
                   description="Receive important weather updates."
                   value={preferences.weatherAlerts}
                   onChange={v => updatePreference('weatherAlerts', v)}
                 />
+
                 <Toggle
                   label="Weekly Reports"
                   description="Receive weekly crop health summaries."
                   value={preferences.weeklyReports}
                   onChange={v => updatePreference('weeklyReports', v)}
                 />
+
                 <Toggle
                   label="Application Updates"
                   description="Stay informed about new features."
@@ -282,8 +409,8 @@ function Settings() {
               </div>
 
               <p className="mt-5 text-xs leading-5 text-gray-400">
-                Note: This is currently a frontend preference. It will only
-                affect actual model predictions after backend integration.
+                Your confidence preference is saved to your account. It will
+                affect prediction display after detection logic is connected.
               </p>
             </div>
           )}
@@ -316,7 +443,7 @@ function Settings() {
                     Password Management
                   </p>
                   <p className="mt-1 text-xs text-gray-400">
-                    Password management will be available after authentication integration.
+                    Password management is not available yet.
                   </p>
                 </div>
               </div>
@@ -347,28 +474,33 @@ function Settings() {
                   ['Technology', 'React & Python'],
                   ['Purpose', 'Crop Disease Detection'],
                 ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-3 py-4 text-sm">
+                  <div
+                    key={label}
+                    className="flex justify-between gap-3 py-4 text-sm"
+                  >
                     <span className="text-gray-500">{label}</span>
-                    <span className="text-right font-semibold text-gray-800">{value}</span>
+                    <span className="text-right font-semibold text-gray-800">
+                      {value}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Save button */}
+          {/* SAVE BUTTON */}
           {activeTab !== 'Security' && activeTab !== 'About' && (
             <div className="mt-8 flex justify-end border-t border-gray-100 pt-6">
               <button
-                onClick={() => alert('Preferences saved for this session.')}
-                className="flex items-center gap-2 rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800"
+                onClick={saveSettings}
+                disabled={saving}
+                className="flex items-center gap-2 rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Save size={17} />
-                Save Changes
+                {saving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           )}
-
         </div>
       </div>
     </div>

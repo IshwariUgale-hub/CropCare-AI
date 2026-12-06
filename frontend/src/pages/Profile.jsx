@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   UserRound,
   MapPin,
@@ -10,25 +10,84 @@ import {
   Pencil,
   Save,
   X,
-  Camera,
   CalendarDays,
   Leaf,
   LogOut,
 } from 'lucide-react'
 
+const API_URL = 'http://127.0.0.1:8000'
+
+const emptyProfile = {
+  name: '',
+  email: '',
+  phone: '',
+  location: '',
+  farmName: '',
+  farmSize: '',
+  primaryCrop: '',
+  experience: '',
+}
+
 function Profile({ onLogout }) {
   const [editing, setEditing] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
 
-  const [profile, setProfile] = useState({
-    name: 'Farmer',
-    email: 'farmer@example.com',
-    phone: '+91 9876543210',
-    location: 'Amravati, Maharashtra',
-    farmName: 'Green Valley Farm',
-    farmSize: '5 Acres',
-    primaryCrop: 'Tomato',
-    experience: '5 Years',
+  const [profile, setProfile] = useState(emptyProfile)
+  const [originalProfile, setOriginalProfile] = useState(emptyProfile)
+
+  // Convert backend data into frontend format
+  const formatProfile = (data) => ({
+    name: data.full_name || '',
+    email: data.email || '',
+    phone: data.phone || '',
+    location: data.location || '',
+    farmName: data.farm_name || '',
+    farmSize: data.farm_size || '',
+    primaryCrop: data.primary_crop || '',
+    experience: data.farming_experience || '',
   })
+
+  // Fetch profile when the component loads
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const token = localStorage.getItem('access_token')
+
+      if (!token) {
+        setError('Please log in again to view your profile.')
+        setLoading(false)
+        return
+      }
+
+      try {
+        const response = await fetch(`${API_URL}/profile/`, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+
+        const data = await response.json()
+
+        if (!response.ok) {
+          throw new Error(data.detail || 'Failed to load profile.')
+        }
+
+        const formattedData = formatProfile(data)
+
+        setProfile(formattedData)
+        setOriginalProfile(formattedData)
+      } catch (err) {
+        setError(err.message || 'Unable to connect to the server.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchProfile()
+  }, [])
 
   const updateField = (field, value) => {
     setProfile((previous) => ({
@@ -37,9 +96,94 @@ function Profile({ onLogout }) {
     }))
   }
 
-  const handleSave = () => {
+  // Cancel editing and restore saved information
+  const handleCancel = () => {
+    setProfile(originalProfile)
     setEditing(false)
-    alert('Profile updated in this demo!')
+    setError('')
+    setSuccess('')
+  }
+
+  // Save profile to backend
+  const handleSave = async () => {
+    const token = localStorage.getItem('access_token')
+
+    if (!token) {
+      setError('Your session has expired. Please log in again.')
+      return
+    }
+
+    if (!profile.name.trim()) {
+      setError('Full name cannot be empty.')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+    setSuccess('')
+
+    const payload = {
+      full_name: profile.name.trim(),
+      phone: profile.phone.trim() || null,
+      location: profile.location.trim() || null,
+      farm_name: profile.farmName.trim() || null,
+      farm_size: profile.farmSize.trim() || null,
+      primary_crop: profile.primaryCrop.trim() || null,
+      farming_experience: profile.experience.trim() || null,
+    }
+
+    try {
+      const response = await fetch(`${API_URL}/profile/`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Failed to update profile.')
+      }
+
+      const formattedData = formatProfile(data.profile)
+
+      setProfile(formattedData)
+      setOriginalProfile(formattedData)
+      setEditing(false)
+
+      // Update the saved user information used by the navbar
+      const storedUser = JSON.parse(
+        localStorage.getItem('user') || '{}'
+      )
+
+      localStorage.setItem(
+        'user',
+        JSON.stringify({
+          ...storedUser,
+          full_name: formattedData.name,
+          email: formattedData.email,
+        })
+      )
+
+      setSuccess('Your profile has been updated successfully.')
+    } catch (err) {
+      setError(err.message || 'Unable to save profile.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[300px] items-center justify-center">
+        <p className="text-sm font-medium text-green-700">
+          Loading your profile...
+        </p>
+      </div>
+    )
   }
 
   return (
@@ -58,6 +202,19 @@ function Profile({ onLogout }) {
         </p>
       </section>
 
+      {/* Error and success messages */}
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          {success}
+        </div>
+      )}
+
       {/* Profile banner */}
       <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <div className="h-32 bg-gradient-to-r from-green-800 to-green-500" />
@@ -69,13 +226,23 @@ function Profile({ onLogout }) {
             </div>
 
             <div className="pb-1">
-              <h2 className="text-xl font-bold text-gray-900">{profile.name}</h2>
+              <h2 className="text-xl font-bold text-gray-900">
+                {profile.name || 'Farmer'}
+              </h2>
               <p className="text-sm text-gray-500">Farm Owner</p>
             </div>
           </div>
 
           <button
-            onClick={() => setEditing(!editing)}
+            onClick={() => {
+              if (editing) {
+                handleCancel()
+              } else {
+                setEditing(true)
+                setError('')
+                setSuccess('')
+              }
+            }}
             className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
           >
             {editing ? <X size={17} /> : <Pencil size={17} />}
@@ -92,7 +259,9 @@ function Profile({ onLogout }) {
           </div>
           <div>
             <h3 className="font-bold text-gray-900">Personal Information</h3>
-            <p className="text-xs text-gray-400">Your basic account details</p>
+            <p className="text-xs text-gray-400">
+              Your basic account details
+            </p>
           </div>
         </div>
 
@@ -104,23 +273,37 @@ function Profile({ onLogout }) {
             { label: 'Location', field: 'location', icon: MapPin },
           ].map((item) => {
             const Icon = item.icon
+            const isEmail = item.field === 'email'
+
             return (
               <div key={item.field}>
                 <label className="mb-2 block text-sm font-medium text-gray-600">
                   {item.label}
                 </label>
+
                 <div className="flex items-center gap-3 rounded-xl border border-gray-200 px-4 py-3">
                   <Icon size={18} className="shrink-0 text-gray-400" />
-                  {editing ? (
+
+                  {editing && !isEmail ? (
                     <input
                       value={profile[item.field]}
-                      onChange={(e) => updateField(item.field, e.target.value)}
+                      onChange={(e) =>
+                        updateField(item.field, e.target.value)
+                      }
                       className="w-full bg-transparent text-sm text-gray-800 outline-none"
                     />
                   ) : (
-                    <span className="text-sm text-gray-800">{profile[item.field]}</span>
+                    <span className="text-sm text-gray-800">
+                      {profile[item.field] || 'Not added'}
+                    </span>
                   )}
                 </div>
+
+                {editing && isEmail && (
+                  <p className="mt-1 text-xs text-gray-400">
+                    Email address cannot be changed here.
+                  </p>
+                )}
               </div>
             )
           })}
@@ -135,7 +318,9 @@ function Profile({ onLogout }) {
           </div>
           <div>
             <h3 className="font-bold text-gray-900">Farm Information</h3>
-            <p className="text-xs text-gray-400">Details about your agricultural land</p>
+            <p className="text-xs text-gray-400">
+              Details about your agricultural land
+            </p>
           </div>
         </div>
 
@@ -144,24 +329,35 @@ function Profile({ onLogout }) {
             { label: 'Farm Name', field: 'farmName', icon: Sprout },
             { label: 'Farm Size', field: 'farmSize', icon: Ruler },
             { label: 'Primary Crop', field: 'primaryCrop', icon: Leaf },
-            { label: 'Farming Experience', field: 'experience', icon: CalendarDays },
+            {
+              label: 'Farming Experience',
+              field: 'experience',
+              icon: CalendarDays,
+            },
           ].map((item) => {
             const Icon = item.icon
+
             return (
               <div key={item.field}>
                 <label className="mb-2 block text-sm font-medium text-gray-600">
                   {item.label}
                 </label>
+
                 <div className="flex items-center gap-3 rounded-xl border border-gray-200 px-4 py-3">
                   <Icon size={18} className="shrink-0 text-gray-400" />
+
                   {editing ? (
                     <input
                       value={profile[item.field]}
-                      onChange={(e) => updateField(item.field, e.target.value)}
+                      onChange={(e) =>
+                        updateField(item.field, e.target.value)
+                      }
                       className="w-full bg-transparent text-sm text-gray-800 outline-none"
                     />
                   ) : (
-                    <span className="text-sm text-gray-800">{profile[item.field]}</span>
+                    <span className="text-sm text-gray-800">
+                      {profile[item.field] || 'Not added'}
+                    </span>
                   )}
                 </div>
               </div>
@@ -174,21 +370,23 @@ function Profile({ onLogout }) {
       {editing && (
         <div className="flex justify-end gap-3">
           <button
-            onClick={() => setEditing(false)}
-            className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+            onClick={handleCancel}
+            disabled={saving}
+            className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
           >
             Cancel
           </button>
 
           <button
             onClick={handleSave}
-            className="flex items-center gap-2 rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white hover:bg-green-800"
+            disabled={saving}
+            className="flex items-center gap-2 rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Save size={17} /> Save Changes
+            <Save size={17} />
+            {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       )}
-
 
       {/* Logout */}
       <section className="rounded-2xl border border-red-100 bg-white p-6 shadow-sm">
@@ -209,19 +407,6 @@ function Profile({ onLogout }) {
           </button>
         </div>
       </section>
-
-
-
-
-      {/* Information notice */}
-      <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
-        <p className="text-sm font-semibold text-blue-900">Demo Profile</p>
-        <p className="mt-1 text-xs leading-5 text-blue-800">
-          Profile information is currently stored only in frontend state.
-          It will not persist after refreshing the page. Database integration
-          will be added later.
-        </p>
-      </div>
 
     </div>
   )

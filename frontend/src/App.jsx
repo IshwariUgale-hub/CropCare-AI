@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Sprout,
   LayoutDashboard,
@@ -18,11 +18,8 @@ import {
   ArrowUpRight,
   Plus,
   ChevronRight,
-  Droplets,
-  Wind,
   Sun,
   CalendarDays,
-  Download,
   Activity,
 } from 'lucide-react'
 
@@ -32,9 +29,9 @@ import CropStatistics from './pages/CropStatistics'
 import Weather from './pages/Weather'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
-
 import Landing from './components/Landing'
 
+const API_BASE = 'http://127.0.0.1:8000'
 
 const navigation = [
   { name: 'Dashboard', icon: LayoutDashboard },
@@ -44,86 +41,231 @@ const navigation = [
   { name: 'Weather', icon: CloudSun },
 ]
 
-const stats = [
-  {
-    title: 'Total Scans',
-    value: '128',
-    change: '+12%',
-    icon: ScanSearch,
-    color: 'bg-blue-50 text-blue-600',
-  },
-  {
-    title: 'Healthy Crops',
-    value: '96',
-    change: '+8%',
-    icon: Leaf,
-    color: 'bg-green-50 text-green-700',
-  },
-  {
-    title: 'Diseases Detected',
-    value: '24',
-    change: 'Needs attention',
-    icon: AlertCircle,
-    color: 'bg-orange-50 text-orange-600',
-  },
-  {
-    title: 'Reports Generated',
-    value: '18',
-    change: '+5 this week',
-    icon: Download,
-    color: 'bg-purple-50 text-purple-600',
-  },
-]
+const getDetectionImageUrl = (imagePath) => {
+  if (!imagePath) return ''
 
-const detections = [
-  {
-    crop: 'Tomato',
-    disease: 'Early Blight',
-    date: '06 Dec 2026',
-    status: 'Disease Detected',
-    color: 'bg-orange-50 text-orange-700',
-    image: 'https://images.unsplash.com/photo-1546094096-0df4bcaaa337?w=100&q=80',
-  },
-  {
-    crop: 'Potato',
-    disease: 'Healthy Leaf',
-    date: '05 Dec 2026',
-    status: 'Healthy',
-    color: 'bg-green-50 text-green-700',
-    image: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?w=100&q=80',
-  },
-  {
-    crop: 'Corn',
-    disease: 'Common Rust',
-    date: '04 Dec 2026',
-    status: 'Disease Detected',
-    color: 'bg-orange-50 text-orange-700',
-    image: 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=100&q=80',
-  },
-]
+  if (imagePath.startsWith('http')) return imagePath
 
-const weeklyActivity = [
-  { day: 'Mon', scans: 35 },
-  { day: 'Tue', scans: 55 },
-  { day: 'Wed', scans: 42 },
-  { day: 'Thu', scans: 75 },
-  { day: 'Fri', scans: 60 },
-  { day: 'Sat', scans: 90 },
-  { day: 'Sun', scans: 48 },
-]
+  const filename = imagePath.split(/[\\/]/).pop()
+  return `${API_BASE}/uploads/detections/${filename}`
+}
 
 function App() {
   const [activePage, setActivePage] = useState('Dashboard')
-  const [showDashboard, setShowDashboard] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  // Show Landing Page first
-  if (!showDashboard) {
-    return (
-      <Landing
-        onAuthSuccess={() => setShowDashboard(true)}
-      />
+  const [authUser, setAuthUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user')) || null
+    } catch {
+      return null
+    }
+  })
+
+  const [showDashboard, setShowDashboard] = useState(
+    () => Boolean(localStorage.getItem('access_token'))
+  )
+
+  // Global theme
+  const [appTheme, setAppTheme] = useState('Light')
+  const [themeLoading, setThemeLoading] = useState(true)
+
+  // Dashboard data
+  const [dashboardStats, setDashboardStats] = useState({
+    total_detections: 0,
+    healthy_detections: 0,
+    diseased_detections: 0,
+    average_confidence: 0,
+  })
+
+  const [recentDetections, setRecentDetections] = useState([])
+  const [weeklyActivity, setWeeklyActivity] = useState([])
+  const [dashboardLoading, setDashboardLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
+
+  // Authentication
+  const handleAuthSuccess = (data) => {
+    localStorage.setItem('access_token', data.access_token)
+    localStorage.setItem('user', JSON.stringify(data.user))
+
+    setAuthUser(data.user)
+    setShowDashboard(true)
+    setActivePage('Dashboard')
+    setAppTheme('Light')
+    setThemeLoading(true)
+  }
+
+  const handleLogout = () => {
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('user')
+
+    setAuthUser(null)
+    setActivePage('Dashboard')
+    setShowDashboard(false)
+    setAppTheme('Light')
+    setThemeLoading(false)
+    setMenuOpen(false)
+  }
+
+  // Fetch saved theme from backend
+  useEffect(() => {
+    const fetchSavedTheme = async () => {
+      const token = localStorage.getItem('access_token')
+
+      if (!token || !showDashboard) {
+        setThemeLoading(false)
+        return
+      }
+
+      setThemeLoading(true)
+
+      try {
+        const response = await fetch(`${API_BASE}/settings/`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+
+        if (!response.ok) {
+          throw new Error('Unable to load saved theme.')
+        }
+
+        const data = await response.json()
+
+        const savedTheme = ['Light', 'Dark', 'System'].includes(data.theme)
+          ? data.theme
+          : 'Light'
+
+        setAppTheme(savedTheme)
+      } catch (error) {
+        console.error('Theme loading error:', error)
+        setAppTheme('Light')
+      } finally {
+        setThemeLoading(false)
+      }
+    }
+
+    fetchSavedTheme()
+  }, [showDashboard])
+
+  // Apply theme globally
+  useEffect(() => {
+    const root = document.documentElement
+
+    const mediaQuery = window.matchMedia(
+      '(prefers-color-scheme: dark)'
     )
+
+    const applyTheme = () => {
+      const isDark =
+        appTheme === 'Dark' ||
+        (appTheme === 'System' && mediaQuery.matches)
+
+      root.classList.toggle('dark', isDark)
+      root.style.colorScheme = isDark ? 'dark' : 'light'
+    }
+
+    applyTheme()
+
+    mediaQuery.addEventListener('change', applyTheme)
+
+    return () => {
+      mediaQuery.removeEventListener('change', applyTheme)
+    }
+  }, [appTheme])
+
+  // Dashboard data
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      const token = localStorage.getItem('access_token')
+
+      if (!token || !showDashboard) {
+        setDashboardLoading(false)
+        return
+      }
+
+      try {
+        setDashboardLoading(true)
+        setDashboardError('')
+
+        const headers = {
+          Authorization: `Bearer ${token}`,
+        }
+
+        const [statisticsResponse, historyResponse] = await Promise.all([
+          fetch(`${API_BASE}/statistics/`, { headers }),
+          fetch(`${API_BASE}/history/`, { headers }),
+        ])
+
+        if (!statisticsResponse.ok || !historyResponse.ok) {
+          throw new Error('Unable to load dashboard data.')
+        }
+
+        const statistics = await statisticsResponse.json()
+        const history = await historyResponse.json()
+
+        setDashboardStats(statistics)
+
+        const sortedHistory = [...history].sort(
+          (a, b) =>
+            new Date(b.created_at) - new Date(a.created_at)
+        )
+
+        const latestRecords = sortedHistory.slice(0, 5).map((record) => ({
+          crop: record.crop_name,
+          disease: record.disease_name,
+          date: record.created_at
+            ? new Date(record.created_at).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })
+            : 'N/A',
+          status: record.status,
+          image: getDetectionImageUrl(record.image_path),
+        }))
+
+        setRecentDetections(latestRecords)
+
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+
+        const lastSevenDays = Array.from({ length: 7 }, (_, index) => {
+          const date = new Date(today)
+          date.setDate(today.getDate() - (6 - index))
+
+          const scans = history.filter((record) => {
+            if (!record.created_at) return false
+
+            const recordDate = new Date(record.created_at)
+            recordDate.setHours(0, 0, 0, 0)
+
+            return recordDate.getTime() === date.getTime()
+          }).length
+
+          return {
+            day: date.toLocaleDateString('en-US', {
+              weekday: 'short',
+            }),
+            scans,
+          }
+        })
+
+        setWeeklyActivity(lastSevenDays)
+      } catch (error) {
+        console.error('Dashboard error:', error)
+        setDashboardError(error.message || 'Something went wrong.')
+      } finally {
+        setDashboardLoading(false)
+      }
+    }
+
+    fetchDashboardData()
+  }, [showDashboard])
+
+  // Landing page
+  if (!showDashboard) {
+    return <Landing onAuthSuccess={handleAuthSuccess} />
   }
 
   return (
@@ -138,21 +280,28 @@ function App() {
       )}
 
       {/* Sidebar */}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-gray-100 bg-white transition-transform duration-300 lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}>
-
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-gray-100 bg-white transition-transform duration-300 lg:translate-x-0 ${
+          menuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
         <div className="flex h-20 items-center justify-between border-b border-gray-100 px-6">
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-green-700 p-2.5 text-white">
               <Sprout size={24} />
             </div>
+
             <div>
-              <h1 className="text-xl font-bold tracking-tight">CropCare AI</h1>
+              <h1 className="text-xl font-bold tracking-tight">
+                CropCare AI
+              </h1>
+
               <p className="text-[10px] font-semibold tracking-[2px] text-gray-400">
                 SMART FARMING
               </p>
             </div>
           </div>
+
           <button
             className="text-gray-500 lg:hidden"
             onClick={() => setMenuOpen(false)}
@@ -179,14 +328,18 @@ function App() {
                     setActivePage(item.name)
                     setMenuOpen(false)
                   }}
-                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${active
-                    ? 'bg-green-700 text-white shadow-md shadow-green-900/10'
-                    : 'text-gray-500 hover:bg-green-50 hover:text-green-800'
-                    }`}
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${
+                    active
+                      ? 'bg-green-700 text-white shadow-md shadow-green-900/10'
+                      : 'text-gray-500 hover:bg-green-50 hover:text-green-800'
+                  }`}
                 >
                   <Icon size={19} />
                   {item.name}
-                  {active && <ChevronRight size={16} className="ml-auto" />}
+
+                  {active && (
+                    <ChevronRight size={16} className="ml-auto" />
+                  )}
                 </button>
               )
             })}
@@ -199,19 +352,33 @@ function App() {
           </p>
 
           <button
-            onClick={() => setActivePage('Profile')}
-            className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium ${activePage === 'Profile' ? 'bg-green-50 text-green-800' : 'text-gray-500 hover:bg-gray-50'
-              }`}
+            onClick={() => {
+              setActivePage('Profile')
+              setMenuOpen(false)
+            }}
+            className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium ${
+              activePage === 'Profile'
+                ? 'bg-green-50 text-green-800'
+                : 'text-gray-500 hover:bg-gray-50'
+            }`}
           >
-            <UserRound size={19} /> My Profile
+            <UserRound size={19} />
+            My Profile
           </button>
 
           <button
-            onClick={() => setActivePage('Settings')}
-            className={`mt-2 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium ${activePage === 'Settings' ? 'bg-green-50 text-green-800' : 'text-gray-500 hover:bg-gray-50'
-              }`}
+            onClick={() => {
+              setActivePage('Settings')
+              setMenuOpen(false)
+            }}
+            className={`mt-2 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium ${
+              activePage === 'Settings'
+                ? 'bg-green-50 text-green-800'
+                : 'text-gray-500 hover:bg-gray-50'
+            }`}
           >
-            <SettingsIcon size={19} /> Settings
+            <SettingsIcon size={19} />
+            Settings
           </button>
 
           <div className="mt-7 rounded-2xl bg-green-50 p-4">
@@ -219,6 +386,7 @@ function App() {
               <Sprout size={18} />
               <span className="text-sm font-bold">CropCare AI</span>
             </div>
+
             <p className="text-xs leading-5 text-green-700">
               Helping farmers make smarter decisions through AI-powered crop health monitoring.
             </p>
@@ -229,9 +397,8 @@ function App() {
       {/* Main content */}
       <main className="min-h-screen lg:ml-64">
 
-        {/* Top navbar */}
+        {/* Navbar */}
         <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-gray-100 bg-white/95 px-5 backdrop-blur md:px-8">
-
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMenuOpen(true)}
@@ -265,19 +432,23 @@ function App() {
 
             <div className="flex items-center gap-3 border-l border-gray-100 pl-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 font-bold text-green-800">
-                F
+                {authUser?.full_name?.charAt(0)?.toUpperCase() || 'F'}
               </div>
+
               <div className="hidden sm:block">
-                <p className="text-sm font-bold">Farmer</p>
-                <p className="text-xs text-gray-400">Farm Owner</p>
+                <p className="text-sm font-bold">
+                  {authUser?.full_name || 'Farmer'}
+                </p>
+
+                <p className="text-xs text-gray-400">
+                  {authUser?.email || 'Farm Owner'}
+                </p>
               </div>
             </div>
           </div>
         </header>
 
-        {/* Dashboard body */}
-
-
+        {/* Page content */}
         {activePage === 'Disease Detection' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
             <DiseaseDetection />
@@ -296,31 +467,27 @@ function App() {
           </div>
         ) : activePage === 'Profile' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
-            <Profile onLogout={() => {
-              setActivePage('Dashboard')
-              setShowDashboard(false)
-            }} />
+            <Profile onLogout={handleLogout} />
           </div>
         ) : activePage === 'Settings' ? (
           <div className="mx-auto max-w-[1500px] p-5 md:p-8">
-            <Settings />
+            <Settings onThemeChange={setAppTheme} />
           </div>
         ) : (
-
-
-          // Keep your existing Dashboard JSX here
-
+          /* Dashboard */
           <div className="mx-auto max-w-[1500px] space-y-7 p-5 md:p-8">
 
-            {/* Welcome */}
             <section className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
               <div>
                 <p className="mb-2 flex items-center gap-2 text-sm font-medium text-green-700">
-                  <Sun size={17} /> Your smart farming companion
+                  <Sun size={17} />
+                  Your smart farming companion
                 </p>
+
                 <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-                  Welcome back, Farmer! 🌱
+                  Welcome back, {authUser?.full_name?.split(' ')[0] || 'Farmer'}! 🌱
                 </h1>
+
                 <p className="mt-2 text-sm text-gray-500">
                   Monitor your crops and keep your farm healthy.
                 </p>
@@ -335,9 +502,43 @@ function App() {
               </button>
             </section>
 
-            {/* Statistics cards */}
+            {dashboardError && (
+              <div className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                {dashboardError}
+              </div>
+            )}
+
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {stats.map((stat) => {
+              {[
+                {
+                  title: 'Total Scans',
+                  value: dashboardStats.total_detections,
+                  change: 'All time detections',
+                  icon: ScanSearch,
+                  color: 'bg-blue-50 text-blue-600',
+                },
+                {
+                  title: 'Healthy Crops',
+                  value: dashboardStats.healthy_detections,
+                  change: 'Healthy predictions',
+                  icon: Leaf,
+                  color: 'bg-green-50 text-green-700',
+                },
+                {
+                  title: 'Diseases Detected',
+                  value: dashboardStats.diseased_detections,
+                  change: 'Needs attention',
+                  icon: AlertCircle,
+                  color: 'bg-orange-50 text-orange-600',
+                },
+                {
+                  title: 'Average Confidence',
+                  value: `${dashboardStats.average_confidence}%`,
+                  change: 'Across all detections',
+                  icon: Activity,
+                  color: 'bg-purple-50 text-purple-600',
+                },
+              ].map((stat) => {
                 const Icon = stat.icon
 
                 return (
@@ -356,9 +557,12 @@ function App() {
                       {stat.title}
                     </p>
 
-                    <div className="mt-1 flex items-end justify-between gap-2">
-                      <h3 className="text-3xl font-bold">{stat.value}</h3>
-                      <span className="pb-1 text-xs font-medium text-green-700">
+                    <div className="mt-1">
+                      <h3 className="text-3xl font-bold">
+                        {dashboardLoading ? '...' : stat.value}
+                      </h3>
+
+                      <span className="text-xs font-medium text-green-700">
                         {stat.change}
                       </span>
                     </div>
@@ -367,39 +571,59 @@ function App() {
               })}
             </section>
 
-            {/* Main grid */}
             <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-
-              {/* Activity chart */}
               <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm xl:col-span-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-bold">Detection Activity</h3>
                     <p className="mt-1 text-xs text-gray-400">
-                      Weekly crop scanning overview
+                      Your actual scans over the last seven days
                     </p>
                   </div>
+
                   <span className="flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
-                    <CalendarDays size={15} /> This Week
+                    <CalendarDays size={15} />
+                    Last 7 Days
                   </span>
                 </div>
 
                 <div className="mt-8 flex h-52 items-end justify-between gap-3 border-b border-gray-100 px-1">
-                  {weeklyActivity.map((item) => (
-                    <div
-                      key={item.day}
-                      className="flex h-full flex-1 flex-col items-center justify-end gap-3"
-                    >
-                      <span className="text-[10px] font-medium text-gray-400">
-                        {item.scans}
-                      </span>
-                      <div
-                        className="w-full max-w-10 rounded-t-lg bg-green-600 transition hover:bg-green-800"
-                        style={{ height: `${item.scans}%` }}
-                      />
-                      <span className="text-xs text-gray-400">{item.day}</span>
-                    </div>
-                  ))}
+                  {dashboardLoading ? (
+                    <p className="w-full pb-20 text-center text-sm text-gray-400">
+                      Loading activity...
+                    </p>
+                  ) : (
+                    weeklyActivity.map((item) => {
+                      const maxScans = Math.max(
+                        ...weeklyActivity.map((day) => day.scans),
+                        1
+                      )
+
+                      const barHeight = item.scans === 0
+                        ? 0
+                        : Math.max((item.scans / maxScans) * 100, 5)
+
+                      return (
+                        <div
+                          key={item.day}
+                          className="flex h-full flex-1 flex-col items-center justify-end gap-3"
+                        >
+                          <span className="text-[10px] font-medium text-gray-400">
+                            {item.scans}
+                          </span>
+
+                          <div
+                            className="w-full max-w-10 rounded-t-lg bg-green-600 transition hover:bg-green-800"
+                            style={{ height: `${barHeight}%` }}
+                          />
+
+                          <span className="text-xs text-gray-400">
+                            {item.day}
+                          </span>
+                        </div>
+                      )
+                    })
+                  )}
                 </div>
 
                 <div className="mt-5 flex items-center gap-2 text-xs text-gray-500">
@@ -408,7 +632,6 @@ function App() {
                 </div>
               </div>
 
-              {/* Weather card */}
               <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-green-800 to-green-600 p-6 text-white shadow-sm">
                 <div className="relative z-10">
                   <div className="flex items-center justify-between">
@@ -426,38 +649,29 @@ function App() {
                   <div className="mt-7 flex items-center gap-4">
                     <Sun size={55} className="text-yellow-200" />
                     <div>
-                      <h3 className="text-5xl font-light">28°</h3>
-                      <p className="mt-1 text-sm text-green-100">Partly Cloudy</p>
+                      <h3 className="text-2xl font-semibold">Live Weather</h3>
+                      <p className="mt-1 text-sm text-green-100">
+                        Check current conditions
+                      </p>
                     </div>
                   </div>
 
-                  <div className="mt-8 grid grid-cols-2 gap-4 border-t border-white/20 pt-5">
-                    <div className="flex items-center gap-2">
-                      <Droplets size={19} />
-                      <div>
-                        <p className="text-xs text-green-100">Humidity</p>
-                        <p className="text-sm font-semibold">65%</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Wind size={19} />
-                      <div>
-                        <p className="text-xs text-green-100">Wind Speed</p>
-                        <p className="text-sm font-semibold">12 km/h</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="mt-5 text-[10px] text-green-200">
-                    Sample weather data – API integration pending
+                  <p className="mt-6 text-sm text-green-100">
+                    View your latest weather conditions and farming recommendations.
                   </p>
+
+                  <button
+                    onClick={() => setActivePage('Weather')}
+                    className="mt-5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-50"
+                  >
+                    View Live Weather
+                  </button>
                 </div>
+
                 <div className="absolute -bottom-16 -right-12 h-48 w-48 rounded-full border-[30px] border-white/5" />
               </div>
             </section>
 
-            {/* Recent detections */}
             <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-6">
                 <div>
@@ -471,7 +685,8 @@ function App() {
                   onClick={() => setActivePage('Detection History')}
                   className="flex items-center gap-1 text-sm font-semibold text-green-700 hover:text-green-900"
                 >
-                  View All <ChevronRight size={17} />
+                  View All
+                  <ChevronRight size={17} />
                 </button>
               </div>
 
@@ -488,55 +703,89 @@ function App() {
                   </thead>
 
                   <tbody>
-                    {detections.map((item) => (
-                      <tr key={item.crop} className="border-t border-gray-50 hover:bg-gray-50/70">
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <img
-                              src={item.image}
-                              alt={item.crop}
-                              className="h-11 w-11 rounded-xl object-cover"
-                            />
-                            <span className="text-sm font-semibold">{item.crop}</span>
-                          </div>
-                        </td>
+                    {recentDetections.length > 0 ? (
+                      recentDetections.map((item, index) => (
+                        <tr
+                          key={`${item.crop}-${index}`}
+                          className="border-t border-gray-50 hover:bg-gray-50/70"
+                        >
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-3">
+                              {item.image ? (
+                                <img
+                                  src={item.image}
+                                  alt={item.crop}
+                                  className="h-11 w-11 rounded-xl object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-green-700">
+                                  <Leaf size={20} />
+                                </div>
+                              )}
 
-                        <td className="px-6 py-4 text-sm text-gray-600">
-                          {item.disease}
-                        </td>
+                              <span className="text-sm font-semibold">
+                                {item.crop}
+                              </span>
+                            </div>
+                          </td>
 
-                        <td className="px-6 py-4 text-sm text-gray-500">
-                          {item.date}
-                        </td>
+                          <td className="px-6 py-4 text-sm text-gray-600">
+                            {item.disease}
+                          </td>
 
-                        <td className="px-6 py-4">
-                          <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${item.color}`}>
-                            {item.status}
-                          </span>
-                        </td>
+                          <td className="px-6 py-4 text-sm text-gray-500">
+                            {item.date}
+                          </td>
 
-                        <td className="px-6 py-4">
-                          <button className="text-sm font-semibold text-green-700 hover:underline">
-                            View Report
-                          </button>
+                          <td className="px-6 py-4">
+                            <span
+                              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                                item.status === 'Healthy'
+                                  ? 'bg-green-50 text-green-700'
+                                  : 'bg-orange-50 text-orange-700'
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                          </td>
+
+                          <td className="px-6 py-4">
+                            <button
+                              onClick={() => setActivePage('Detection History')}
+                              className="text-sm font-semibold text-green-700 hover:underline"
+                            >
+                              View History
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td
+                          colSpan="5"
+                          className="px-6 py-10 text-center text-sm text-gray-400"
+                        >
+                          {dashboardLoading
+                            ? 'Loading detections...'
+                            : 'No crop detections available yet.'}
                         </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
             </section>
 
-            {/* Footer */}
             <footer className="flex flex-col justify-between gap-2 border-t border-gray-200 py-5 text-xs text-gray-400 sm:flex-row">
-              <p>© 2026 CropCare AI. Smart farming, healthier crops.</p>
+              <p>
+                © 2026 CropCare AI. Smart farming, healthier crops.
+              </p>
               <p className="flex items-center gap-1">
-                <Activity size={14} /> Powered by AI & Machine Learning
+                <Activity size={14} />
+                Powered by AI & Machine Learning
               </p>
             </footer>
-
           </div>
-
         )}
       </main>
     </div>

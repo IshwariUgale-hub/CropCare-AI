@@ -11,78 +11,35 @@ import {
   Sprout,
   Activity,
   BrainCircuit,
-  Flame,
   CalendarDays,
   RotateCcw,
+  Flame,
 } from 'lucide-react'
 
-// Temporary demonstration results.
-// These will eventually come from the TensorFlow model API.
-const demoResults = {
-  Tomato: {
-    disease: 'Early Blight',
-    confidence: '96.8%',
-    description:
-      'The sample prediction indicates possible Early Blight symptoms. The highlighted heatmap areas are illustrative only.',
-    status: 'Disease Detected',
-  },
-  Potato: {
-    disease: 'Late Blight',
-    confidence: '95.6%',
-    description:
-      'The sample prediction indicates possible Late Blight symptoms. The highlighted heatmap areas are illustrative only.',
-    status: 'Disease Detected',
-  },
-  Corn: {
-    disease: 'Common Rust',
-    confidence: '94.5%',
-    description:
-      'The sample prediction indicates possible Common Rust symptoms. The highlighted heatmap areas are illustrative only.',
-    status: 'Disease Detected',
-  },
-  Apple: {
-    disease: 'Apple Scab',
-    confidence: '92.4%',
-    description:
-      'The sample prediction indicates possible Apple Scab symptoms. The highlighted heatmap areas are illustrative only.',
-    status: 'Disease Detected',
-  },
-  Grape: {
-    disease: 'Healthy',
-    confidence: '97.1%',
-    description:
-      'The sample prediction indicates a healthy crop. This is demonstration data, not a real diagnosis.',
-    status: 'Healthy',
-  },
-  Rice: {
-    disease: 'Leaf Blast',
-    confidence: '93.7%',
-    description:
-      'The sample prediction indicates possible Leaf Blast symptoms. The highlighted heatmap areas are illustrative only.',
-    status: 'Disease Detected',
-  },
-  Other: {
-    disease: 'Leaf Spot',
-    confidence: '90.2%',
-    description:
-      'This is a generic sample result. Select a supported crop for a more relevant demonstration.',
-    status: 'Disease Detected',
-  },
-}
-
 function DiseaseDetection() {
+  const API_URL = 'http://127.0.0.1:8000'
+
   const [image, setImage] = useState(null)
   const [preview, setPreview] = useState(null)
   const [crop, setCrop] = useState('Tomato')
   const [showResult, setShowResult] = useState(false)
+  const [result, setResult] = useState(null)
+  const [heatmapUrl, setHeatmapUrl] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   const handleImage = (event) => {
     const file = event.target.files?.[0]
-
     if (!file) return
 
-    if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      alert('Please upload a JPG or PNG image.')
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Please upload a JPG, PNG or WEBP image.')
+      event.target.value = ''
+      return
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setError('Image must be smaller than 10 MB.')
       event.target.value = ''
       return
     }
@@ -92,6 +49,9 @@ function DiseaseDetection() {
     setImage(file)
     setPreview(URL.createObjectURL(file))
     setShowResult(false)
+    setResult(null)
+    setHeatmapUrl(null)
+    setError('')
   }
 
   const removeImage = () => {
@@ -100,21 +60,69 @@ function DiseaseDetection() {
     setImage(null)
     setPreview(null)
     setShowResult(false)
+    setResult(null)
+    setHeatmapUrl(null)
+    setError('')
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
     if (!image) {
-      alert('Please upload a crop image first.')
+      setError('Please upload a crop image first.')
       return
     }
 
-    // Temporary demo result. Real ML prediction will replace this.
-    setShowResult(true)
+    const token = localStorage.getItem('access_token')
+
+    if (!token) {
+      setError('Your session has expired. Please log in again.')
+      return
+    }
+
+    setLoading(true)
+    setError('')
+    setShowResult(false)
+
+    try {
+      const formData = new FormData()
+      formData.append('file', image)
+
+      const response = await fetch(`${API_URL}/detection/predict`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Disease detection failed.')
+      }
+
+      setResult(data)
+
+      setHeatmapUrl(
+        data.heatmap_url
+          ? `${API_URL}${data.heatmap_url}`
+          : null
+      )
+
+      setShowResult(true)
+    } catch (err) {
+      setError(err.message || 'Unable to connect to the server.')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const result = demoResults[crop] || demoResults.Other
+  const resetResults = () => {
+    setShowResult(false)
+    setResult(null)
+    setHeatmapUrl(null)
+  }
 
   return (
     <div className="space-y-7">
@@ -165,7 +173,7 @@ function DiseaseDetection() {
                 </h3>
 
                 <p className="mt-2 text-xs text-gray-400">
-                  Supported formats: JPG, JPEG, PNG
+                  Supported formats: JPG, JPEG, PNG, WEBP
                 </p>
 
                 <span className="mt-5 rounded-xl bg-green-700 px-6 py-3 text-sm font-semibold text-white">
@@ -174,7 +182,7 @@ function DiseaseDetection() {
 
                 <input
                   type="file"
-                  accept="image/jpeg,image/png"
+                  accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   onChange={handleImage}
                 />
@@ -233,7 +241,7 @@ function DiseaseDetection() {
                 value={crop}
                 onChange={(event) => {
                   setCrop(event.target.value)
-                  setShowResult(false)
+                  resetResults()
                 }}
                 className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-green-600"
               >
@@ -247,21 +255,30 @@ function DiseaseDetection() {
               </select>
             </div>
 
+            {/* Analyze Button */}
             <button
               onClick={handleSubmit}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-5 py-4 text-sm font-semibold text-white transition hover:bg-green-800"
+              disabled={loading || !image}
+              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-5 py-4 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <ScanSearch size={19} />
-              Analyze Crop Image
+              {loading ? 'Analyzing Image...' : 'Analyze Crop Image'}
             </button>
 
+            {error && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                <AlertCircle size={18} className="shrink-0" />
+                {error}
+              </div>
+            )}
+
             <p className="mt-3 text-center text-xs text-gray-400">
-              Currently showing demonstration results.
+              Powered by your trained TensorFlow model.
             </p>
           </div>
 
           {/* Prediction Results */}
-          {showResult && (
+          {showResult && result && (
             <div className="space-y-6">
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -275,7 +292,7 @@ function DiseaseDetection() {
                 </div>
 
                 <button
-                  onClick={() => setShowResult(false)}
+                  onClick={resetResults}
                   className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50"
                 >
                   <RotateCcw size={16} />
@@ -300,7 +317,7 @@ function DiseaseDetection() {
 
                   <div>
                     <p className="text-xs text-gray-400">
-                      Sample Predicted Result
+                      AI Model Prediction
                     </p>
                     <h3 className="text-xl font-bold text-gray-800">
                       {result.disease}
@@ -319,26 +336,28 @@ function DiseaseDetection() {
                 <div className="mt-6 grid grid-cols-2 gap-4">
                   <div className="rounded-xl bg-gray-50 p-4">
                     <p className="text-xs text-gray-400">
-                      Crop Type
+                      Predicted Crop
                     </p>
                     <p className="mt-1 font-bold text-gray-800">
-                      {crop}
+                      {result.crop_name}
                     </p>
                   </div>
 
                   <div className="rounded-xl bg-gray-50 p-4">
                     <p className="text-xs text-gray-400">
-                      Demo Confidence
+                      Model Confidence
                     </p>
                     <p className="mt-1 font-bold text-green-700">
-                      {result.confidence}
+                      {result.confidence}%
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-5 rounded-xl bg-green-50 p-4">
                   <p className="text-sm leading-6 text-green-900">
-                    {result.description}
+                    The model classified this image as {result.disease}.
+                    Please verify the result before making crop treatment
+                    decisions.
                   </p>
                 </div>
               </div>
@@ -363,7 +382,6 @@ function DiseaseDetection() {
 
                 <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
 
-                  {/* Original Image */}
                   <div>
                     <p className="mb-3 text-sm font-semibold text-gray-700">
                       Original Image
@@ -378,41 +396,28 @@ function DiseaseDetection() {
                     </div>
                   </div>
 
-                  {/* Demo Heatmap */}
                   <div>
                     <p className="mb-3 text-sm font-semibold text-gray-700">
-                      Heatmap Preview
+                      Actual Grad-CAM Heatmap
                     </p>
 
-                    <div className="relative flex h-64 items-center justify-center overflow-hidden rounded-xl bg-gray-900">
-
-                      <img
-                        src={preview}
-                        alt="Illustrative heatmap preview"
-                        className="h-full w-full object-contain"
-                      />
-
-                      {/* Illustrative overlay only - not actual Grad-CAM */}
-                      <div
-                        className="pointer-events-none absolute inset-0 mix-blend-screen"
-                        style={{
-                          backgroundImage: `
-                            radial-gradient(ellipse at 35% 40%, rgba(255,0,0,0.85) 0%, rgba(255,80,0,0.65) 12%, transparent 32%),
-                            radial-gradient(ellipse at 65% 55%, rgba(255,180,0,0.75) 0%, rgba(255,60,0,0.55) 15%, transparent 36%),
-                            radial-gradient(ellipse at 50% 75%, rgba(255,220,0,0.55) 0%, transparent 24%)
-                          `,
-                        }}
-                      />
-
-                      <span className="absolute bottom-3 right-3 rounded-lg bg-black/65 px-3 py-1.5 text-xs font-semibold text-white">
-                        Demo Heatmap
-                      </span>
+                    <div className="flex h-64 items-center justify-center overflow-hidden rounded-xl bg-gray-50">
+                      {heatmapUrl ? (
+                        <img
+                          src={heatmapUrl}
+                          alt="Actual Grad-CAM heatmap"
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <p className="text-sm text-gray-500">
+                          Heatmap image is unavailable.
+                        </p>
+                      )}
                     </div>
                   </div>
 
                 </div>
 
-                {/* Heatmap Legend */}
                 <div className="mt-5 rounded-xl bg-gray-50 p-4">
                   <p className="text-sm font-semibold text-gray-700">
                     Heatmap Color Guide
@@ -421,17 +426,17 @@ function DiseaseDetection() {
                   <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-600">
                     <span className="flex items-center gap-2">
                       <span className="h-3 w-3 rounded-full bg-red-500" />
-                      Higher illustrative attention
+                      Higher model attention
                     </span>
 
                     <span className="flex items-center gap-2">
                       <span className="h-3 w-3 rounded-full bg-orange-400" />
-                      Medium illustrative attention
+                      Medium model attention
                     </span>
 
                     <span className="flex items-center gap-2">
                       <span className="h-3 w-3 rounded-full bg-yellow-300" />
-                      Lower illustrative attention
+                      Lower model attention
                     </span>
                   </div>
                 </div>
@@ -440,10 +445,9 @@ function DiseaseDetection() {
                   <Flame size={20} className="shrink-0 text-purple-700" />
 
                   <p className="text-xs leading-5 text-purple-800">
-                    This heatmap is a static visual demonstration. It does
-                    not identify the actual affected region in your uploaded
-                    image. A real Grad-CAM heatmap will be generated by the
-                    trained TensorFlow model in the future.
+                    Grad-CAM highlights image regions that influenced the
+                    model's prediction. It does not necessarily show the
+                    exact boundaries of a disease.
                   </p>
                 </div>
               </div>
@@ -484,7 +488,7 @@ function DiseaseDetection() {
             </h3>
 
             <p className="mt-2 text-sm leading-6 text-green-100">
-              CropCare AI will use deep learning to classify plant diseases
+              CropCare AI uses deep learning to classify plant diseases
               and Grad-CAM to visualize image regions that influence
               predictions.
             </p>
@@ -514,9 +518,8 @@ function DiseaseDetection() {
                   Important Note
                 </h4>
                 <p className="mt-1 text-xs leading-5 text-orange-700">
-                  Demonstration predictions are not real diagnoses.
-                  Verify actual disease results before making treatment
-                  decisions.
+                  AI predictions are not a substitute for expert
+                  agricultural advice. Verify results before treatment.
                 </p>
               </div>
             </div>

@@ -12,9 +12,13 @@ import {
   Leaf,
 } from 'lucide-react'
 
+const API_URL = 'http://127.0.0.1:8000'
+
 export default function Landing({ onAuthSuccess }) {
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState('login')
+  const [authError, setAuthError] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
   const [loginData, setLoginData] = useState({
@@ -52,41 +56,118 @@ export default function Landing({ onAuthSuccess }) {
 
   const openAuth = (mode = 'login') => {
     setAuthMode(mode)
+    setAuthError('')
     setAuthOpen(true)
   }
 
-  const handleLogin = (e) => {
-    e.preventDefault()
-
-    if (!loginData.email || !loginData.password) {
-      alert('Please enter your email and password.')
-      return
-    }
-
-    // Frontend demo only. Real authentication will be added with backend.
-    onAuthSuccess()
+  const switchAuthMode = (mode) => {
+    setAuthMode(mode)
+    setAuthError('')
   }
 
-  const handleSignup = (e) => {
+  // LOGIN
+  const handleLogin = async (e) => {
     e.preventDefault()
+    setAuthError('')
+    setIsLoading(true)
 
-    if (
-      !signupData.name ||
-      !signupData.email ||
-      !signupData.password ||
-      !signupData.confirmPassword
-    ) {
-      alert('Please fill in all fields.')
-      return
+    try {
+      const response = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: loginData.email.trim(),
+          password: loginData.password,
+        }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Login failed. Please try again.')
+      }
+
+      onAuthSuccess(data)
+      setAuthOpen(false)
+    } catch (error) {
+      setAuthError(
+        error.message || 'Unable to connect to the server.'
+      )
+    } finally {
+      setIsLoading(false)
     }
+  }
+
+  // SIGNUP
+  const handleSignup = async (e) => {
+    e.preventDefault()
+    setAuthError('')
 
     if (signupData.password !== signupData.confirmPassword) {
-      alert('Passwords do not match.')
+      setAuthError('Passwords do not match.')
       return
     }
 
-    // Frontend demo only. Real account creation will use backend.
-    onAuthSuccess()
+    if (signupData.password.length < 8) {
+      setAuthError('Password must contain at least 8 characters.')
+      return
+    }
+
+    setIsLoading(true)
+
+    try {
+      // Create account
+      const signupResponse = await fetch(`${API_URL}/auth/signup`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          full_name: signupData.name.trim(),
+          email: signupData.email.trim(),
+          password: signupData.password,
+        }),
+      })
+
+      const signupResult = await signupResponse.json()
+
+      if (!signupResponse.ok) {
+        throw new Error(
+          signupResult.detail || 'Account creation failed.'
+        )
+      }
+
+      // Automatically login after successful signup
+      const loginResponse = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: signupData.email.trim(),
+          password: signupData.password,
+        }),
+      })
+
+      const loginResult = await loginResponse.json()
+
+      if (!loginResponse.ok) {
+        throw new Error(
+          loginResult.detail || 'Account created, but login failed.'
+        )
+      }
+
+      onAuthSuccess(loginResult)
+      setAuthOpen(false)
+    } catch (error) {
+      setAuthError(
+        error.message || 'Unable to connect to the server.'
+      )
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -346,18 +427,25 @@ export default function Landing({ onAuthSuccess }) {
                   </div>
                 </div>
 
+                {authError && (
+                  <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+                    {authError}
+                  </p>
+                )}
+
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-green-700 py-3.5 font-semibold text-white transition hover:bg-green-800"
+                  disabled={isLoading}
+                  className="w-full rounded-xl bg-green-700 py-3.5 font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Login to Account
+                  {isLoading ? 'Logging in...' : 'Login to Account'}
                 </button>
               </form>
 
               <p className="mt-6 text-center text-sm text-gray-500 md:hidden">
                 Don't have an account?{' '}
                 <button
-                  onClick={() => setAuthMode('signup')}
+                  onClick={() => switchAuthMode('signup')}
                   className="font-bold text-green-700"
                 >
                   Sign Up
@@ -384,7 +472,7 @@ export default function Landing({ onAuthSuccess }) {
                   </p>
 
                   <button
-                    onClick={() => setAuthMode('signup')}
+                    onClick={() => switchAuthMode('signup')}
                     className="mt-8 w-fit rounded-xl border border-white px-7 py-3 font-semibold transition hover:bg-white hover:text-green-800"
                   >
                     Create Account
@@ -402,6 +490,8 @@ export default function Landing({ onAuthSuccess }) {
                   <form onSubmit={handleSignup} className="mt-6 space-y-3">
                     <input
                       required
+                      minLength={2}
+                      maxLength={100}
                       value={signupData.name}
                       onChange={(e) =>
                         setSignupData({ ...signupData, name: e.target.value })
@@ -413,6 +503,7 @@ export default function Landing({ onAuthSuccess }) {
                     <input
                       type="email"
                       required
+                      maxLength={150}
                       value={signupData.email}
                       onChange={(e) =>
                         setSignupData({ ...signupData, email: e.target.value })
@@ -424,6 +515,8 @@ export default function Landing({ onAuthSuccess }) {
                     <input
                       type="password"
                       required
+                      minLength={8}
+                      maxLength={128}
                       value={signupData.password}
                       onChange={(e) =>
                         setSignupData({ ...signupData, password: e.target.value })
@@ -446,18 +539,25 @@ export default function Landing({ onAuthSuccess }) {
                       className="w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm text-white outline-none placeholder:text-green-100 focus:border-white"
                     />
 
+                    {authError && (
+                      <p className="rounded-lg bg-white/15 px-3 py-2 text-sm text-white">
+                        {authError}
+                      </p>
+                    )}
+
                     <button
                       type="submit"
-                      className="w-full rounded-xl bg-white py-3.5 font-bold text-green-800 transition hover:bg-green-50"
+                      disabled={isLoading}
+                      className="w-full rounded-xl bg-white py-3.5 font-bold text-green-800 transition hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      Create My Account
+                      {isLoading ? 'Creating Account...' : 'Create My Account'}
                     </button>
                   </form>
 
                   <p className="mt-5 text-center text-sm text-green-50 md:hidden">
                     Already registered?{' '}
                     <button
-                      onClick={() => setAuthMode('login')}
+                      onClick={() => switchAuthMode('login')}
                       className="font-bold underline"
                     >
                       Login

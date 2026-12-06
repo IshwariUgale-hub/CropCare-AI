@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Search,
   Filter,
@@ -13,145 +13,159 @@ import {
   Eye,
 } from 'lucide-react'
 
-// Demo crop images
-const cropImages = {
-  Tomato:
-    'https://images.unsplash.com/photo-1592841200221-a6898f307baa?w=700',
-  Potato:
-    'https://images.unsplash.com/photo-1518977676601-b53f82aba655?w=700',
-  Corn:
-    'https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=700',
-  Apple:
-    'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=700',
-  Grape:
-    'https://images.unsplash.com/photo-1537640538966-79f369143f8f?w=700',
+const API_URL = 'http://127.0.0.1:8000'
+
+// Get the uploaded image URL from the backend's saved image path
+const getImageUrl = (imagePath) => {
+  if (!imagePath) return ''
+
+  const filename = imagePath.split(/[\\/]/).pop()
+  return `${API_URL}/uploads/detections/${filename}`
 }
 
-// Demo detection data
-// Later, this array will be replaced with API data from your backend.
-const records = [
-  {
-    id: 'CC001',
-    crop: 'Tomato',
-    disease: 'Early Blight',
-    date: '2026-12-06',
-    confidence: '96.8%',
-    status: 'Disease Detected',
-  },
-  {
-    id: 'CC002',
-    crop: 'Potato',
-    disease: 'Healthy',
-    date: '2026-12-05',
-    confidence: '98.2%',
-    status: 'Healthy',
-  },
-  {
-    id: 'CC003',
-    crop: 'Corn',
-    disease: 'Common Rust',
-    date: '2026-12-04',
-    confidence: '94.5%',
-    status: 'Disease Detected',
-  },
-  {
-    id: 'CC004',
-    crop: 'Apple',
-    disease: 'Apple Scab',
-    date: '2026-12-02',
-    confidence: '92.4%',
-    status: 'Disease Detected',
-  },
-  {
-    id: 'CC005',
-    crop: 'Grape',
-    disease: 'Healthy',
-    date: '2026-11-30',
-    confidence: '97.1%',
-    status: 'Healthy',
-  },
-  {
-    id: 'CC006',
-    crop: 'Potato',
-    disease: 'Late Blight',
-    date: '2026-11-28',
-    confidence: '95.6%',
-    status: 'Disease Detected',
-  },
-  {
-    id: 'CC007',
-    crop: 'Tomato',
-    disease: 'Healthy',
-    date: '2026-11-25',
-    confidence: '98.5%',
-    status: 'Healthy',
-  },
-  {
-    id: 'CC008',
-    crop: 'Corn',
-    disease: 'Healthy',
-    date: '2026-11-22',
-    confidence: '97.3%',
-    status: 'Healthy',
-  },
-]
-
 function History() {
+  const [records, setRecords] = useState([])
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
   const [selectedCrop, setSelectedCrop] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
+  // Fetch actual detection history
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        setLoading(true)
+        setError('')
+
+        const token = localStorage.getItem('access_token')
+
+        if (!token) {
+          throw new Error('Please log in to view your detection history.')
+        }
+
+        const response = await fetch(`${API_URL}/history/`, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+
+        const data = await response.json()
+
+        if (!response.ok) {
+          throw new Error(data.detail || 'Failed to fetch detection history.')
+        }
+
+        setRecords(Array.isArray(data) ? data : [])
+      } catch (err) {
+        setError(err.message || 'Something went wrong.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchHistory()
+  }, [])
+
+  // Search and filter
   const filteredRecords = useMemo(() => {
     return records.filter((record) => {
+      const crop = record.crop_name || ''
+      const disease = record.disease_name || ''
+      const id = String(record.id)
+
       const matchesSearch =
-        record.crop.toLowerCase().includes(search.toLowerCase()) ||
-        record.disease.toLowerCase().includes(search.toLowerCase()) ||
-        record.id.toLowerCase().includes(search.toLowerCase())
+        crop.toLowerCase().includes(search.toLowerCase()) ||
+        disease.toLowerCase().includes(search.toLowerCase()) ||
+        id.toLowerCase().includes(search.toLowerCase())
 
       const matchesFilter =
         filter === 'All' || record.status === filter
 
       return matchesSearch && matchesFilter
     })
-  }, [search, filter])
+  }, [records, search, filter])
 
-  // Group records by crop
+  // Group detections by crop
   const cropGroups = useMemo(() => {
     return filteredRecords.reduce((groups, record) => {
-      if (!groups[record.crop]) {
-        groups[record.crop] = []
+      const crop = record.crop_name
+
+      if (!groups[crop]) {
+        groups[crop] = []
       }
 
-      groups[record.crop].push(record)
+      groups[crop].push(record)
       return groups
     }, {})
   }, [filteredRecords])
 
   const selectedRecords = selectedCrop
     ? filteredRecords.filter(
-        (record) => record.crop === selectedCrop
+        (record) => record.crop_name === selectedCrop
       )
     : []
 
+  // Dynamic summary values
+  const totalDetections = records.length
+
+  const healthyCount = records.filter(
+    (record) => record.status === 'Healthy'
+  ).length
+
+  const diseaseCount = records.filter(
+    (record) => record.status === 'Disease Detected'
+  ).length
+
+  const formatDate = (date) => {
+    if (!date) return 'N/A'
+
+    return new Date(date).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
+  const formatConfidence = (confidence) => {
+    if (confidence === null || confidence === undefined) {
+      return 'N/A'
+    }
+
+    return `${Number(confidence).toFixed(2)}%`
+  }
+
+  // Export actual filtered records
   const downloadCSV = () => {
     const headers = [
-      'ID', 'Crop', 'Disease', 'Date', 'Confidence', 'Status',
+      'ID',
+      'Crop',
+      'Disease',
+      'Date',
+      'Confidence',
+      'Status',
     ]
 
-    const rows = filteredRecords.map((r) => [
-      r.id,
-      r.crop,
-      r.disease,
-      r.date,
-      r.confidence,
-      r.status,
+    const escapeCSV = (value) =>
+      `"${String(value ?? '').replace(/"/g, '""')}"`
+
+    const rows = filteredRecords.map((record) => [
+      record.id,
+      record.crop_name,
+      record.disease_name,
+      formatDate(record.created_at),
+      formatConfidence(record.confidence),
+      record.status,
     ])
 
     const csv = [headers, ...rows]
-      .map((row) => row.join(','))
+      .map((row) => row.map(escapeCSV).join(','))
       .join('\n')
 
-    const blob = new Blob([csv], {
+    const blob = new Blob(['\uFEFF' + csv], {
       type: 'text/csv;charset=utf-8;',
     })
 
@@ -165,12 +179,36 @@ function History() {
     URL.revokeObjectURL(url)
   }
 
-  const formatDate = (date) =>
-    new Date(date + 'T00:00:00').toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    })
+  // Loading state
+  if (loading) {
+    return (
+      <div className="flex min-h-[400px] flex-col items-center justify-center gap-3">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-green-100 border-t-green-700" />
+        <p className="text-sm font-medium text-gray-500">
+          Loading your detection history...
+        </p>
+      </div>
+    )
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-red-100 bg-white p-8 text-center">
+        <AlertCircle className="mx-auto mb-3 text-red-500" size={32} />
+        <h2 className="font-bold text-gray-800">
+          Unable to load history
+        </h2>
+        <p className="mt-2 text-sm text-gray-500">{error}</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="mt-5 rounded-xl bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
+        >
+          Try Again
+        </button>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-7">
@@ -196,21 +234,21 @@ function History() {
         <SummaryCard
           icon={ScanSearch}
           title="Total Detections"
-          value={records.length}
+          value={totalDetections}
           color="text-blue-600 bg-blue-50"
         />
 
         <SummaryCard
           icon={CheckCircle2}
           title="Healthy Crops"
-          value={records.filter(r => r.status === 'Healthy').length}
+          value={healthyCount}
           color="text-green-700 bg-green-50"
         />
 
         <SummaryCard
           icon={AlertCircle}
           title="Diseases Found"
-          value={records.filter(r => r.status === 'Disease Detected').length}
+          value={diseaseCount}
           color="text-orange-600 bg-orange-50"
         />
       </div>
@@ -244,7 +282,8 @@ function History() {
 
         <button
           onClick={downloadCSV}
-          className="flex items-center justify-center gap-2 rounded-xl border border-green-200 bg-white px-4 py-3 text-sm font-semibold text-green-800 hover:bg-green-50"
+          disabled={filteredRecords.length === 0}
+          className="flex items-center justify-center gap-2 rounded-xl border border-green-200 bg-white px-4 py-3 text-sm font-semibold text-green-800 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download size={17} />
           Export CSV
@@ -268,8 +307,8 @@ function History() {
           ) : (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {Object.entries(cropGroups).map(([crop, cropRecords]) => {
-                const diseaseCount = cropRecords.filter(
-                  r => r.status === 'Disease Detected'
+                const cropDiseaseCount = cropRecords.filter(
+                  (r) => r.status === 'Disease Detected'
                 ).length
 
                 return (
@@ -280,7 +319,7 @@ function History() {
                   >
                     <div className="relative h-48 overflow-hidden">
                       <img
-                        src={cropImages[crop]}
+                        src={getImageUrl(cropRecords[0].image_path)}
                         alt={`${crop} crop`}
                         className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       />
@@ -297,7 +336,7 @@ function History() {
                             {crop}
                           </h3>
                           <p className="mt-1 text-xs text-gray-400">
-                            Last analyzed: {formatDate(cropRecords[0].date)}
+                            Last analyzed: {formatDate(cropRecords[0].created_at)}
                           </p>
                         </div>
 
@@ -309,10 +348,10 @@ function History() {
                       <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4">
                         <div className="flex gap-3 text-xs">
                           <span className="font-medium text-green-700">
-                            {cropRecords.length - diseaseCount} Healthy
+                            {cropRecords.length - cropDiseaseCount} Healthy
                           </span>
                           <span className="font-medium text-orange-600">
-                            {diseaseCount} Disease
+                            {cropDiseaseCount} Disease
                           </span>
                         </div>
 
@@ -345,7 +384,7 @@ function History() {
           {/* Selected Crop Banner */}
           <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm md:flex">
             <img
-              src={cropImages[selectedCrop]}
+              src={getImageUrl(selectedRecords[0]?.image_path)}
               alt={selectedCrop}
               className="h-48 w-full object-cover md:h-44 md:w-64"
             />
@@ -383,8 +422,8 @@ function History() {
                     <div className="flex flex-col sm:flex-row">
                       <div className="h-48 sm:h-auto sm:w-40">
                         <img
-                          src={cropImages[record.crop]}
-                          alt={`${record.crop} detection`}
+                          src={getImageUrl(record.image_path)}
+                          alt={`${record.crop_name} detection`}
                           className="h-full w-full object-cover"
                         />
                       </div>
@@ -393,18 +432,20 @@ function History() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p className="text-xs text-gray-400">
-                              Record ID: {record.id}
+                              Record ID: CC{String(record.id).padStart(3, '0')}
                             </p>
                             <h4 className="mt-1 text-lg font-bold text-gray-800">
-                              {record.disease}
+                              {record.disease_name}
                             </h4>
                           </div>
 
-                          <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
-                            record.status === 'Healthy'
-                              ? 'bg-green-50 text-green-700'
-                              : 'bg-orange-50 text-orange-700'
-                          }`}>
+                          <span
+                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
+                              record.status === 'Healthy'
+                                ? 'bg-green-50 text-green-700'
+                                : 'bg-orange-50 text-orange-700'
+                            }`}
+                          >
                             {record.status}
                           </span>
                         </div>
@@ -412,17 +453,17 @@ function History() {
                         <div className="mt-4 space-y-2 border-t border-gray-100 pt-3">
                           <InfoRow
                             label="Detection Date"
-                            value={formatDate(record.date)}
+                            value={formatDate(record.created_at)}
                           />
 
                           <InfoRow
                             label="Confidence"
-                            value={record.confidence}
+                            value={formatConfidence(record.confidence)}
                           />
 
                           <InfoRow
                             label="Crop"
-                            value={record.crop}
+                            value={record.crop_name}
                           />
                         </div>
                       </div>
@@ -430,8 +471,7 @@ function History() {
 
                     <div className="border-t border-gray-100 bg-gray-50 px-5 py-3">
                       <p className="text-xs text-gray-400">
-                        Demo detection record · Actual image and prediction
-                        will come from the ML model.
+                        Actual detection record · Powered by CropCare-AI
                       </p>
                     </div>
                   </div>
@@ -443,7 +483,7 @@ function History() {
       )}
 
       <p className="text-center text-xs text-gray-400">
-        Demo data for frontend development. Database integration will be added later.
+        Your detection history is securely retrieved from your account.
       </p>
     </div>
   )
@@ -465,7 +505,9 @@ function InfoRow({ label, value }) {
   return (
     <div className="flex justify-between gap-3 text-sm">
       <span className="text-gray-400">{label}</span>
-      <span className="font-semibold text-gray-700">{value}</span>
+      <span className="text-right font-semibold text-gray-700">
+        {value}
+      </span>
     </div>
   )
 }
@@ -476,7 +518,7 @@ function EmptyState() {
       <Search className="mx-auto mb-3 text-gray-300" size={30} />
       <p className="font-semibold text-gray-600">No records found</p>
       <p className="mt-1 text-xs text-gray-400">
-        Try changing your search or filter.
+        Try changing your search or filter, or complete a new detection.
       </p>
     </div>
   )
