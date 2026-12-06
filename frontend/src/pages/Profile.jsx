@@ -13,9 +13,10 @@ import {
   Camera,
   CalendarDays,
   Leaf,
+  LogOut,
 } from 'lucide-react'
 
-function Profile() {
+function Profile({ onLogout }) {
   const [editing, setEditing] = useState(false)
 
   const [profile, setProfile] = useState({
@@ -187,6 +188,30 @@ function Profile() {
           </button>
         </div>
       )}
+
+
+      {/* Logout */}
+      <section className="rounded-2xl border border-red-100 bg-white p-6 shadow-sm">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="font-bold text-gray-900">Logout</h3>
+            <p className="mt-1 text-sm text-gray-500">
+              Sign out of your CropCare-AI account.
+            </p>
+          </div>
+
+          <button
+            onClick={onLogout}
+            className="flex items-center justify-center gap-2 rounded-xl bg-red-50 px-5 py-3 text-sm font-semibold text-red-600 hover:bg-red-100"
+          >
+            <LogOut size={18} />
+            Logout
+          </button>
+        </div>
+      </section>
+
+
+
 
       {/* Information notice */}
       <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
