@@ -1,16 +1,81 @@
-# React + Vite
+# 🌱 CropCare-AI – Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+An AI-powered smart farming web application designed to help farmers monitor crop health, detect plant diseases, and access useful agricultural insights through an intuitive dashboard.
 
-Currently, two official plugins are available:
+## 📌 Project Overview
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+CropCare-AI is a smart farming application that provides farmers with an easy-to-use platform for crop health monitoring and disease detection.
 
-## React Compiler
+The frontend is developed using React.js, Vite, and Tailwind CSS, featuring a responsive and user-friendly interface.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## ✨ Features
 
-## Expanding the ESLint configuration
+- **Landing Page:** Introduction to CropCare-AI with Login and Signup interfaces.
+- **Dashboard:** Overview of crop scans, healthy crops, detected diseases, and recent activity.
+- **Disease Detection:** Upload crop leaf images and view disease prediction results with an illustrative heatmap.
+- **Detection History:** Browse previous crop detection records, organized by crop.
+- **Crop Statistics:** View crop-related statistics and insights.
+- **Weather:** Access the weather information interface.
+- **My Profile:** Manage personal and farm information.
+- **Settings:** Customize application preferences and detection settings.
+- **Logout:** Return to the landing page from the profile section.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+> **Note:** The current frontend uses demo/static data for several features. Backend authentication, database operations, live weather information, and ML-based predictions are planned for integration.
+
+## 🛠️ Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| React.js | Frontend library |
+| Vite | Development server and build tool |
+| Tailwind CSS | Styling and responsive UI |
+| JavaScript | Application logic |
+| Lucide React | Icons |
+| HTML5 | Application structure |
+| CSS3 | Custom styling |
+
+## 📂 Project Structure
+
+```text
+frontend/
+│
+├── public/
+│   └── cropcare-logo.png
+│
+├── src/
+│   ├── components/
+│   │   └── Landing.jsx
+│   │
+│   ├── pages/
+│   │   ├── DiseaseDetection.jsx
+│   │   ├── History.jsx
+│   │   ├── CropStatistics.jsx
+│   │   ├── Weather.jsx
+│   │   ├── Profile.jsx
+│   │   └── Settings.jsx
+│   │
+│   ├── App.jsx
+│   ├── main.jsx
+│   └── index.css
+│
+├── index.html
+├── package.json
+├── package-lock.json
+└── README.md
+
+
+## 📂 Backend Integration
+
+React Frontend
+      |
+      v
+Python Backend (FastAPI)
+      |
+      v
+TensorFlow ML Model
+      |
+      v
+Disease Prediction
+      |
+      v
+MySQL Database
