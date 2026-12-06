@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
+import { formatDateByPreference } from '../utils/preferences'
 import {
   Search,
   Filter,
@@ -121,13 +122,8 @@ function History() {
   const formatDate = (date) => {
     if (!date) return 'N/A'
 
-    return new Date(date).toLocaleString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+    const prefs = JSON.parse(localStorage.getItem('cropcare_preferences') || '{}')
+    return formatDateByPreference(date, prefs.dateFormat || 'DD/MM/YYYY', true)
   }
 
   const formatConfidence = (confidence) => {
