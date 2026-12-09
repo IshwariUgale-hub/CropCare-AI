@@ -1,10 +1,19 @@
 
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 import tensorflow as tf
 from PIL import Image
+
+# Ensure the project-root ml package is importable whether Uvicorn is started
+# from the repository root or from the backend directory.
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from ml.recommendations import get_recommendation
 
 
 # Project root directory
@@ -40,6 +49,7 @@ def predict_disease(image_path, confidence_threshold=70):
     confidence = float(predictions[0][predicted_index]) * 100
 
     crop_name, disease_name = class_name.split("___", 1)
+    recommendation = get_recommendation(class_name)
 
     status = (
         "Healthy"
@@ -53,5 +63,6 @@ def predict_disease(image_path, confidence_threshold=70):
         "confidence": round(confidence, 2),
         "status": status,
         "confidence_threshold": int(confidence_threshold),
-        "meets_confidence_threshold": confidence >= int(confidence_threshold)
+        "meets_confidence_threshold": confidence >= int(confidence_threshold),
+        "recommendation": recommendation
     }

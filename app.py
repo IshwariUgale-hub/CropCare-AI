@@ -120,11 +120,28 @@ if uploaded_file is not None:
                     for symptom in recommendation["symptoms"]:
                         st.write("•", symptom)
 
-                    # Display management
-                    st.subheader("🌱 Management & Prevention")
+                    # Farmer-focused explanation and action plan
+                    st.subheader("🤔 Why might this have happened?")
+                    for cause in recommendation.get("possible_causes", []):
+                        st.write("•", cause)
 
-                    for advice in recommendation["management"]:
+                    st.subheader("🚜 What should you do now?")
+                    for action in recommendation.get("immediate_actions", recommendation["management"]):
+                        st.write("•", action)
+
+                    st.subheader("🛡️ How can you prevent it?")
+                    for advice in recommendation.get("prevention", recommendation["management"]):
                         st.write("•", advice)
+
+                    st.subheader("📅 Monitor recovery")
+                    for step in recommendation.get("monitoring", []):
+                        st.write("•", step)
+
+                    st.subheader("👩‍🌾 When to seek expert help")
+                    for step in recommendation.get("when_to_seek_help", []):
+                        st.write("•", step)
+
+                    st.caption(recommendation.get("guidance_note", "General crop-care guidance only."))
 
                     if recommendation["status"] == "Information unavailable":
                         st.warning(

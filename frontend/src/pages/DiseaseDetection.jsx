@@ -369,6 +369,59 @@ function DiseaseDetection({ onDetectionComplete }) {
                 </div>
               </div>
 
+              {/* AI Disease Explanation & Farmer Action Plan */}
+              {result.meets_confidence_threshold !== false && result.recommendation && (
+                <div className="rounded-2xl border border-green-100 bg-white p-6 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <div className="rounded-xl bg-green-50 p-3 text-green-700">
+                      <Sprout size={23} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-green-700">CropCare AI Advisor</p>
+                      <h3 className="mt-1 text-xl font-bold text-gray-800">Understand the result & take action</h3>
+                      <p className="mt-2 text-sm leading-6 text-gray-600">{result.recommendation.overview}</p>
+                    </div>
+                  </div>
+
+                  {result.recommendation.status === 'Healthy' ? (
+                    <div className="mt-5 rounded-xl bg-green-50 p-4">
+                      <h4 className="font-semibold text-green-900">Keep your crop healthy</h4>
+                      <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-green-900">
+                        {(result.recommendation.immediate_actions || []).map((item, index) => <li key={`healthy-${index}`}>{item}</li>)}
+                      </ul>
+                    </div>
+                  ) : (
+                    <div className="mt-5 grid gap-4 md:grid-cols-2">
+                      {[
+                        ['Why might this have happened?', result.recommendation.possible_causes, 'bg-amber-50'],
+                        ['What to do now', result.recommendation.immediate_actions, 'bg-blue-50'],
+                        ['How to prevent it', result.recommendation.prevention, 'bg-green-50'],
+                        ['Monitor recovery', result.recommendation.monitoring, 'bg-purple-50'],
+                        ['When to get expert help', result.recommendation.when_to_seek_help, 'bg-orange-50'],
+                      ].map(([heading, items, tone]) => (
+                        <section key={heading} className={`rounded-xl p-4 ${tone}`}>
+                          <h4 className="font-semibold text-gray-800">{heading}</h4>
+                          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-gray-700">
+                            {(items || []).map((item, index) => <li key={`${heading}-${index}`}>{item}</li>)}
+                          </ul>
+                        </section>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                    <h4 className="text-sm font-semibold text-gray-800">Observed symptoms for this class</h4>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-600">
+                      {(result.recommendation.symptoms || []).map((item, index) => <li key={`symptom-${index}`}>{item}</li>)}
+                    </ul>
+                  </div>
+
+                  <p className="mt-4 text-xs leading-5 text-gray-500">
+                    {result.recommendation.guidance_note || 'General crop-care guidance only.'} {result.recommendation.information_available === false ? 'Detailed disease-specific information is not yet available for this class.' : ''} Always confirm the diagnosis locally. Use only crop-labelled products registered in your area and follow their labels.
+                  </p>
+                </div>
+              )}
+
               {/* Grad-CAM Heatmap */}
               <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
 

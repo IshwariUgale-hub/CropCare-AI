@@ -568,31 +568,170 @@ DISEASE_INFO = {
 }
 
 
+def _build_guidance(disease_key, info):
+    """Return cautious, practical guidance for a PlantVillage class label.
+n    Causes describe common disease-favouring conditions, not proof of the
+    conditions on the farmer's field.
+    """
+    disease = info["disease"]
+    lower = disease.lower()
+    crop = disease_key.split("___", 1)[0].replace("_(maize)", " (maize)").replace("_", " ")
+
+    if info["status"] == "Healthy":
+        return {
+            "overview": "No target disease pattern was identified by the model in this image. This does not guarantee that the whole plant or field is disease-free.",
+            "possible_causes": [],
+            "immediate_actions": [
+                "Continue scouting several plants across the field, not just this leaf.",
+                "Keep irrigation, drainage and crop nutrition appropriate for the crop and growth stage.",
+                "Use clean tools and healthy planting material."
+            ],
+            "prevention": [
+                "Inspect crops regularly, including leaf undersides and new growth.",
+                "Avoid water stress and excessive fertilizer; follow local crop recommendations.",
+                "Remove volunteer plants and crop debris when advised for the crop."
+            ],
+            "monitoring": [
+                "Recheck representative plants in 5–7 days, and sooner if symptoms appear.",
+                "Photograph any new symptoms in good light for comparison."
+            ],
+            "when_to_seek_help": ["Seek local agricultural advice if symptoms appear or the crop starts declining."],
+        }
+
+    if any(word in lower for word in ("virus", "mosaic", "yellow leaf curl", "citrus greening", "huanglongbing")):
+        causes = [
+            "The disease is associated with a plant virus or systemic pathogen; the image alone cannot confirm the infection.",
+            "Insect vectors, infected planting material or contaminated tools can contribute, depending on the disease."
+        ]
+        actions = [
+            "Separate suspect plants from routine handling where practical and avoid moving sap between plants.",
+            "Disinfect pruning tools between plants using an approved method.",
+            "Check for relevant insect vectors and follow local integrated pest-management advice.",
+            "Ask an agricultural extension officer to confirm the diagnosis before removing valuable plants."
+        ]
+        prevention = [
+            "Use certified disease-free seeds or planting material.",
+            "Manage known insect vectors using locally approved integrated methods.",
+            "Remove volunteer hosts and sanitize tools according to local guidance."
+        ]
+    elif any(word in lower for word in ("bacterial",)):
+        causes = [
+            "Bacterial diseases can spread through infected seed or planting material, splashing water, wounds and contaminated tools.",
+            "Warm, wet conditions and handling plants while wet may favour spread for some bacterial diseases."
+        ]
+        actions = [
+            "Avoid working among plants while foliage is wet.",
+            "Remove badly affected plant parts only where appropriate and dispose of them according to local guidance.",
+            "Clean tools between plants and avoid overhead irrigation where practical.",
+            "Confirm the diagnosis before using any crop-protection product."
+        ]
+        prevention = [
+            "Use healthy certified seed or planting material and resistant varieties where available.",
+            "Improve spacing and drainage to reduce prolonged leaf wetness.",
+            "Rotate crops where suitable and clean equipment after field work."
+        ]
+    elif any(word in lower for word in ("rust", "mildew", "blight", "scab", "rot", "leaf spot", "leaf scorch", "esca")):
+        causes = [
+            "This class is commonly associated with a fungal or fungus-like plant disease.",
+            "Infection may be favoured by susceptible plants, infected crop residue or planting material, and suitable moisture and temperature conditions.",
+            "The exact source and weather conditions on this farm cannot be determined from a leaf image alone."
+        ]
+        actions = [
+            "Remove fallen or severely affected plant material where appropriate; do not compost diseased material unless local guidance permits.",
+            "Water at the soil level where practical and avoid keeping foliage wet for long periods.",
+            "Improve airflow with crop-appropriate spacing and pruning; avoid injuring plants.",
+            "Check nearby plants and record whether symptoms are spreading."
+        ]
+        prevention = [
+            "Use resistant or tolerant varieties where available.",
+            "Rotate crops when suitable for the crop and pathogen; manage infected residues.",
+            "Maintain recommended spacing, drainage and irrigation practices.",
+            "Scout early and seek local advice on preventive crop protection when disease risk is high."
+        ]
+    elif "spider mite" in lower:
+        causes = [
+            "Spider mites are pests rather than an infectious disease; hot, dry and dusty conditions can favour outbreaks.",
+            "Mites may spread between plants through contact, wind or infested planting material."
+        ]
+        actions = [
+            "Inspect leaf undersides with a hand lens for mites, eggs and fine webbing.",
+            "Avoid unnecessary broad-spectrum insecticides that may kill predatory mites.",
+            "Reduce plant water stress and use locally recommended integrated mite management."
+        ]
+        prevention = [
+            "Monitor leaf undersides regularly, especially during hot, dry weather.",
+            "Manage dust and plant stress where practical and protect beneficial insects.",
+            "Use only crop-labelled, locally approved controls after confirming the pest."
+        ]
+    else:
+        causes = [
+            "The model has identified a disease class, but an image cannot establish the exact cause or field conditions.",
+            "Infection pressure, crop variety, weather, irrigation and field sanitation may all influence plant health."
+        ]
+        actions = [
+            "Inspect several plants and compare symptoms with the listed signs.",
+            "Remove clearly diseased debris where appropriate and keep tools clean.",
+            "Avoid overhead watering where practical and monitor whether symptoms spread.",
+            "Get local confirmation before applying a pesticide or removing plants."
+        ]
+        prevention = [
+            "Use healthy planting material and crop varieties suited to the region.",
+            "Maintain suitable spacing, irrigation, drainage and balanced nutrition.",
+            "Scout regularly and follow crop-specific sanitation and rotation advice."
+        ]
+
+    return {
+        "overview": f"{disease} is the disease class predicted for this {crop} image. Similar symptoms can have other causes, so treat this as an initial screening result rather than a confirmed field diagnosis.",
+        "possible_causes": causes,
+        "immediate_actions": actions,
+        "prevention": prevention,
+        "monitoring": [
+            "Mark or photograph affected plants and check the same plants again in 3–5 days.",
+            "Look for new lesions, increasing affected leaf area, wilting or spread to nearby plants.",
+            "If symptoms spread rapidly or the crop is valuable, arrange an in-person diagnosis promptly."
+        ],
+        "when_to_seek_help": [
+            "Seek an agricultural extension officer or qualified crop specialist if the diagnosis is uncertain, symptoms spread, or treatment is being considered.",
+            "Use only products registered for the crop and disease in your location; follow the label, protective-equipment and pre-harvest instructions."
+        ],
+    }
+
+
 def get_recommendation(disease_key):
+    """Look up a model class and return farmer-facing guidance."""
+    if not isinstance(disease_key, str) or "___" not in disease_key:
+        return {
+            "crop": "Unknown",
+            "disease": str(disease_key or "Unknown").replace("_", " "),
+            "status": "Information unavailable",
+            "symptoms": ["The model class label is missing or invalid."],
+            "management": ["Please verify the model output and consult a crop specialist."],
+            "overview": "No recommendation can be generated for this label.",
+            "possible_causes": [], "immediate_actions": [], "prevention": [],
+            "monitoring": [], "when_to_seek_help": ["Verify the prediction before taking action."],
+            "information_available": False,
+        }
 
-    # Extract crop name directly from the model class
-    crop = disease_key.split("___")[0]
-
-    # Get disease information
+    crop, _ = disease_key.split("___", 1)
     info = DISEASE_INFO.get(disease_key)
-
-    # Always return the crop name, even if advice is unavailable
     if info is None:
         return {
             "crop": crop,
-            "disease": disease_key.split("___")[-1].replace("_", " "),
+            "disease": disease_key.split("___", 1)[1].replace("_", " "),
             "status": "Information unavailable",
-            "symptoms": [
-                "Disease-specific information is not available yet."
-            ],
-            "management": [
-                "Monitor the crop carefully.",
-                "Consult a local agricultural expert."
-            ]
+            "symptoms": ["Disease-specific information is not available for this model class yet."],
+            "management": ["Monitor the crop and seek local agricultural advice."],
+            "overview": "This model class does not yet have a verified recommendation profile.",
+            "possible_causes": [],
+            "immediate_actions": ["Do not apply a treatment based only on this prediction.", "Get the result checked by an agricultural expert."],
+            "prevention": ["Use healthy planting material and maintain good crop hygiene."],
+            "monitoring": ["Photograph symptoms and monitor whether they spread."],
+            "when_to_seek_help": ["Seek a qualified local crop specialist for diagnosis and treatment advice."],
+            "information_available": False,
         }
 
-    # Add crop name to the returned information
-    return {
-        "crop": crop,
-        **info
-    }
+    result = {"crop": crop, **info}
+    result.update(_build_guidance(disease_key, info))
+    result["information_available"] = True
+    result["guidance_note"] = "General guidance only. Causes are possibilities, not a diagnosis of farm conditions."
+    return result
