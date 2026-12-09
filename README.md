@@ -261,7 +261,7 @@ pip install -r requirements.txt
 Start the FastAPI development server using:
 
 ```bash
-uvicorn main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 ### 5. Machine Learning Setup
